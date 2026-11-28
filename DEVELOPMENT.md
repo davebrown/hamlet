@@ -98,9 +98,12 @@ UID, exception class, and stack locations, but never exception text, mail header
 values, bodies, passwords, or stack locals. Redirect stderr into the private data
 directory, not the repository. Warnings are not dropped messages.
 
-Schema version 4 automatically migrates versions 1–3 while retaining entries and
-reviews, with a pre-normalization SQLite backup under `snapshots/`. As before,
-run only one writer at a time and back up data before updates.
+Schema version 6 automatically migrates earlier versions while retaining entries
+and reviews, with a SQLite backup under `snapshots/`. Version 5 added append-only
+review retractions so undo restores the prior state without deleting history;
+version 6 adds a rebuildable SpamAssassin header index. Upgrading version 5 creates
+`snapshots/pre-metadata-schema5.sqlite` first. As before, run only one writer at a
+time and back up data before updates.
 
 Folder labels are provisional: INBOX/spam reflect classifier decisions;
 Junk/ham-sample reflect user curation. Human reviews remain separate and
@@ -115,6 +118,52 @@ raw mail to external services without an explicit data-handling decision.
 Snapshots record source observations and all label events, not train/test splits.
 Keep final-holdout mail out of prompt tuning; existing SpamAssassin verdict headers
 must be deliberately handled before constructing classifier inputs.
+
+## SpamAssassin metadata and model-input isolation
+
+Keep archived `.eml` bytes immutable, including their SpamAssassin headers.
+Removing headers from archives would change source hashes, discard provenance,
+and potentially break report-wrapper recognition. Instead, index observations
+separately in private SQLite:
+
+```sh
+python3 -m hamlet corpus index-spamassassin
+```
+
+This offline, resumable command indexes all existing source and historical derived
+artifacts without re-normalizing, regrouping, resplitting, or relabeling mail.
+It verifies each newly indexed file's hash and commits batches of 500; rerunning
+skips the current index version. `corpus verify` separately checks all archives,
+including already indexed files. New downloads automatically index the source and
+normalized original in their storage transactions. Resuming an export also repairs
+missing index rows for skipped messages without downloading their bodies again.
+
+`spamassassin_metadata` is keyed by `(artifact_sha256, index_version)`, currently
+`spamassassin-headers-v1`. It records ordered, duplicate/folded top-level
+`X-Spam`, `X-Spam-*`, `X-SpamAssassin`, and `X-SpamAssassin-*` header observations,
+plus parsed verdict, score (including historical `hits=`), required score, tests,
+checker versions and fixed-code warnings. Conflicting scalar observations become
+null with a warning. Header parsing is bounded at 1,000,000 bytes; warnings identify
+incomplete observations. The immutable archive remains the full-fidelity source.
+These are **unverified observations**, not authenticated receiver verdicts,
+human labels, or training targets. Join source/effective artifact hashes to their
+existing provenance records. The auxiliary index is rebuildable and is not part
+of label snapshots.
+
+The classifier boundary remains the versioned email renderer: it emits only
+From/To/Subject/Date and inline text from the normalized original. Neither the raw
+email, the SQLite index, nor corpus labels are added elsewhere in local/hosted
+requests. Top-level SpamAssassin headers are excluded by this allowlist; a
+byte-preserving removal helper supports offline comparisons without MIME
+reserialization. It is not necessary to rewrite the archive or strip headers
+before wrapper normalization.
+
+This boundary does **not** automatically sanitize authored or quoted header text,
+subject tags, or custom reports embedded in message content. Preserve genuine
+discussion; investigate receiver-inserted artifacts before introducing a separately
+versioned correction. Compare exact payloads before paying for another evaluation.
+The frozen original and `email-text-v2` benchmark findings are recorded in
+[`docs/evaluations.md`](docs/evaluations.md).
 
 ## Attached-email normalization
 
@@ -311,6 +360,20 @@ the entire job. Only explicitly safe rejected HTTP 429 responses receive bounded
 1/2-second backoff (at most three attempts); billable invalid labels are not
 retried. Later invalid labels with complete usage are counted as invalid.
 
+Classifier input extraction is versioned independently from the `spam-v1`
+instructions: `email-text-v2` decodes at most 100,000 HTML source characters before
+stripping markup/styles, and replaces only recognized plain-text placeholders
+when useful HTML is available. The final JSON allowance remains 4,000 characters
+for benchmarks, with unchanged header, MIME-part, raw-byte and attachment limits.
+Both runners include the extraction version and implementation hash in run
+identity; older runs are not resumed with the new extractor.
+
+Use `--progress-path /private/path/to/hamlet-data/runs/hosted-progress-email-text-v2.json`
+to isolate a new hosted batch from previous progress and review-UI discovery.
+This optional path must be directly inside the private `runs` directory.
+The evaluation log passed to the runner uses original manifest labels; audited
+rescoring must be separately identified rather than mixing label bases.
+
 Private `runs/hosted-progress.json` is initialized before inference and updated
 after every result. Per-model `runs/hosted-<hash>/` contains parameters, aggregate
 report, atomic per-row journals and a durable in-flight marker. Files are mode
@@ -360,3 +423,85 @@ recorded as unknown rather than invented. Only completed runs append aggregate,
 idempotent rows to the existing evaluation log; no private message IDs are logged.
 Known usage from failed attempts is included once. Reports and log rows explicitly
 warn when unknown attempt charges remain, even if every email was classified.
+
+## Local review workbench
+
+The app lives in `src/hamlet/review_ui/` and needs no additional dependencies:
+
+```sh
+.venv/bin/python -m hamlet.review_ui --data-root ~/hamlet-data
+# Open http://127.0.0.1:8765
+# Optional: --benchmark /private/path/to/benchmark.json --account ACCOUNT
+# Optional: --random-limit 1000 --seed audit-pilot-1 --port 8765
+```
+
+The default benchmark is discovered from completed hosted runs. The first queue
+contains their disagreements with provisional labels (126 in the initial runs).
+The second is a seeded random sample from the full **development** partition in
+that benchmark's split manifest, not just the benchmark's 2,000 messages. The test
+partition stays out of the random queue. These are development audit queues, not
+representative final-release evidence. Sampling is over distinct source messages;
+campaign independence and representative stratified auditing remain future work.
+Known ambiguous/limited extractions are not silently included.
+
+Review the subject, actual sender header and date. **H** marks ham, **S** marks
+spam, **U** records unsure, **Space** opens the body, and **Backspace** undoes a
+decision. There is also an optional note. Labels and model votes stay hidden.
+Decisions commit immediately to the existing private corpus, including whether
+the body was requested. Unsure completes that queue item but remains unresolved
+for corpus splitting. Undo appends a retraction; grouping, splitting and CLI
+review selection all ignore retracted decisions. Existing reviews, source mail,
+folder observations and frozen manifests are never rewritten. Stale submissions
+are rejected, and an uncertain save response requires refresh before continuing.
+
+Queues and their original order persist in private `corpus.sqlite` across server
+restarts. An increased sample limit or a changed seed creates a new queue, excluding
+already reviewed messages. UI queue progress is not a new IMAP folder or a model
+proposal. Do not run other corpus maintenance writers during review.
+
+Use **Review unsure** to create or reopen a snapshot queue of the current
+unsure messages already encountered in your review queues. Relabeling appends a
+new decision; it does not erase the earlier unsure review or reset completed
+queues. Reloading resumes the same pass, and undo restores the prior unsure
+decision. **U** can leave a message unsure while advancing this pass; use
+**Review unsure** again for another pass over anything still unresolved.
+
+The server binds only to `127.0.0.1`, validates Host/Origin and requires a
+per-process token for API requests. It has no mail/model API calls or external
+assets, does not log requests, and returns no-store responses. Private content is
+inserted only as text. Bodies load on demand after a content-hash check; HTML is
+converted to inert text, never embedded as active markup. Other MIME alternatives
+can be inspected, but attachments, links and remote images are never opened.
+This fuller **human viewer is separate from the unchanged classifier renderer**.
+It is a local single-user tool, not an authenticated multi-user or public service.
+
+### Audit pipeline
+
+![Six-stage label audit and rendering pipeline](docs/audit-pipeline.png)
+
+[Editable SVG](src/hamlet/review_ui/static/audit-pipeline.svg), also available
+from the workbench's **Audit pipeline** link.
+
+The diagram distinguishes the planned broader audit pipeline from the first UI.
+Human reviews, queues and safe body viewing are implemented here; corpus-wide
+model proposals, family-label propagation, classifier renderer v2, and the prompt
+optimizer are not. Reserve a new blind holdout before broad error-driven tuning.
+
+## Deferred mail-host work
+
+- [ ] Verify and harden inbound email authentication and filtering coverage
+  ([issue #1](https://github.com/davebrown/hamlet/issues/1)).
+
+This is deferred operational work, not authorization to change the mail host.
+Verify SPF, DKIM and DMARC execution on all intended inbound routes, resolve
+plugin/rule activation discrepancies, and define narrow relay and authentication
+header trust boundaries. Correct reputation-provider error handling and scan
+bypasses before tightening authentication scores or delivery policy.
+
+Assess whether Postfix-stage verification adds value over post-acceptance
+SpamAssassin checks. Test forwarding and mailing lists before introducing
+stronger DMARC disposition or trusted ARC exceptions. Begin with observation
+and scoring, preserve recoverable delivery, and establish filtering-health
+monitoring. Optional MTA-STS/TLS reporting is separate transport-policy work;
+DANE requires operational DNSSEC. Inbound TLS certificate remediation is being
+handled separately and is excluded from this task.

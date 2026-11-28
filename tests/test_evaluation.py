@@ -90,7 +90,9 @@ class EvaluationTests(unittest.TestCase):
             root = Path(temporary)
             samples = []
             for label in ("ham", "spam"):
-                raw = f"Subject: {label} synthetic\r\n\r\nSynthetic {label}".encode()
+                raw = (f"Subject: {label} synthetic\r\n"
+                       f"X-Spam-Status: Yes, score=99 SECRET_VERDICT\r\n\r\n"
+                       f"Synthetic {label}").encode()
                 path = root / f"{label}.eml"
                 path.write_bytes(raw)
                 digest = hashlib.sha256(raw).hexdigest()
@@ -103,8 +105,12 @@ class EvaluationTests(unittest.TestCase):
                 {"message": {"content": '{"label":"ham"}'}, "prompt_eval_count": 10, "eval_count": 7},
                 {"message": {"content": '{"label":"spam"}'}, "prompt_eval_count": 20, "eval_count": 7},
             ]
-            with patch("hamlet.evaluation.local_json", side_effect=responses):
+            with patch("hamlet.evaluation.local_json", side_effect=responses) as inference:
                 result = evaluate(manifest, root, model="basic", per_label=1)
+                for call in inference.call_args_list[1:]:
+                    request = call.args[2]
+                    self.assertNotIn("SECRET_", json.dumps(request))
+                    self.assertIn("Synthetic", request["messages"][1]["content"])
             self.assertTrue(result["complete"])
             self.assertEqual(result["tokens"]["prompt_plus_generation"], 44)
             self.assertTrue(Path(result["report_path"]).exists())

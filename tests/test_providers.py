@@ -6,21 +6,35 @@ from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
 from hamlet.providers import MODEL_SPECS, ProviderError, _NoRedirect, classify
+from hamlet.prompts import render_email
 
 
 class ProviderTests(unittest.TestCase):
-    def call(self, model="gpt-6.2-sol", payload=None, raw=None):
+    def call(self, model="gpt-6.2-sol", payload=None, raw=None, user="PRIVATE_MAIL"):
         if raw is None:
             raw = json.dumps(payload if payload is not None else self.openai()).encode()
         with patch("hamlet.providers.request.build_opener") as build:
             build.return_value.open.return_value.__enter__.return_value = io.BytesIO(raw)
-            result = classify(model, "PRIVATE_SYSTEM", "PRIVATE_MAIL",
+            result = classify(model, "PRIVATE_SYSTEM", user,
                               {"OPENAI_API_KEY": "PRIVATE_KEY", "ANTHROPIC_API_KEY": "PRIVATE_KEY"})
             req = build.return_value.open.call_args.args[0]
             handlers = build.call_args.args
             self.assertEqual(build.return_value.open.call_count, 1)
             self.assertEqual(build.return_value.open.call_args.kwargs["timeout"], 90)
         return result, req, handlers
+
+    def test_actual_provider_request_contains_rendered_email_not_raw_filter_headers(self):
+        user = render_email(
+            b"Subject: Your receipt\nX-Spam-Status: Yes, score=99 SECRET_VERDICT\n"
+            b"X-Spam-Report: SECRET_REPORT\n\nActual receipt.", 4000)
+        for model in ("claude-haiku-5-5", "gpt-6-luna"):
+            payload = self.claude() if model.startswith("claude") else self.openai()
+            _, request, _ = self.call(model, payload=payload, user=user)
+            body = json.loads(request.data)
+            content = body["messages"] if model.startswith("claude") else body["input"]
+            self.assertEqual(content, [{"role": "user", "content": user}])
+            self.assertNotIn("SECRET_", request.data.decode())
+            self.assertIn("Actual receipt.", request.data.decode())
 
     def openai(self, text='{"label":"ham"}'):
         return {"model": "gpt-6.2-sol", "status": "completed",

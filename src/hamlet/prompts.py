@@ -2,12 +2,15 @@
 
 from email import policy
 from email.parser import BytesParser
+import hashlib
 import json
+from pathlib import Path
 
 from .grouping import MAX_RAW_BYTES, VisibleHTML
 
 
 PROMPT_VERSION = "spam-v1"
+EXTRACTION_VERSION = "email-text-v2"
 SPAM_SYSTEM_PROMPT = """Classify the email as ham or spam.
 Ham: personal correspondence, legitimate transactional messages (receipts,
 account notices, requested services), and expected or subscribed newsletters.
@@ -22,8 +25,26 @@ Return exactly one JSON object: {"label":"ham"} or {"label":"spam"}.
 No explanations, extra keys, markdown, or reasoning."""
 
 _MAX_TEXT_CHARS = 100_000
+_MAX_HTML_CHARS = 100_000
 _MAX_PARTS = 256
 _HEADERS = ("From", "To", "Subject", "Date")
+_PLAIN_PLACEHOLDERS = {
+    "false",
+    "an html viewer is required to see this message",
+    "please view this email in an html-compatible client",
+}
+
+
+def input_fingerprint(samples, max_chars):
+    """Hash the ordered effective identities and exact rendered classifier inputs."""
+    digest = hashlib.sha256()
+    for sample in samples:
+        rendered = render_email(Path(sample["effective_path"]).read_bytes(), max_chars)
+        digest.update(json.dumps([
+            sample["sha256"], sample["effective_sha256"],
+            hashlib.sha256(rendered.encode()).hexdigest(),
+        ], separators=(",", ":")).encode() + b"\n")
+    return digest.hexdigest()
 
 
 def _decode(part, limit):
@@ -41,6 +62,7 @@ def _decode(part, limit):
 def _body(message, limit):
     plain, html = [], []
     sizes = {"text/plain": 0, "text/html": 0}
+    limits = {"text/plain": limit, "text/html": _MAX_HTML_CHARS}
     pending = [message]
     for _ in range(_MAX_PARTS):
         if not pending:
@@ -57,22 +79,25 @@ def _body(message, limit):
                 pending.extend(reversed(children[:_MAX_PARTS]))
                 continue
             kind = part.get_content_type()
-            if kind not in sizes or sizes[kind] >= limit:
+            if kind not in sizes or sizes[kind] >= limits[kind]:
                 continue
-            value = _decode(part, limit - sizes[kind])
+            value = _decode(part, limits[kind] - sizes[kind])
             sizes[kind] += len(value) + 1
             (plain if kind == "text/plain" else html).append(value)
         except (LookupError, ValueError, TypeError, RecursionError):
             continue
-    if any(value.strip() for value in plain):
-        return "\n".join(plain)[:limit]
+    plain_text = "\n".join(plain)[:limit]
+    placeholder = plain_text.strip().lower().rstrip(".") in _PLAIN_PLACEHOLDERS
+    if plain_text.strip() and not placeholder:
+        return plain_text
     renderer = VisibleHTML()
     try:
-        renderer.feed("\n".join(html)[:limit])
+        renderer.feed("\n".join(html)[:_MAX_HTML_CHARS])
         renderer.close()
     except (ValueError, RecursionError):
         pass
-    return " ".join(renderer.parts)[:limit]
+    html_text = " ".join(renderer.parts)[:limit]
+    return html_text if html_text.strip() else plain_text
 
 
 def render_email(raw: bytes, max_chars: int = 12000) -> str:

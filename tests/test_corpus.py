@@ -77,6 +77,25 @@ class CorpusTests(unittest.TestCase):
         self.assertTrue(result[0]["budget_reached"])
         self.assertFalse(any(call[0] == "FETCH" and "BODY" in call[2] for call in connection.calls))
 
+    def test_download_and_resume_index_spamassassin_metadata(self):
+        raw = b"X-Spam-Status: Yes, score=8 required=5 tests=SYNTHETIC\n" + RAW
+        connection = FakeIMAP()
+        options = dict(store=self.store, host="example.invalid", username="test", password="secret",
+                       account="test", folders=["INBOX"], factory=lambda *a, **k: connection,
+                       progress=lambda message: None)
+        with patch(__name__ + ".RAW", raw):
+            self.assertEqual(export(**options)[0]["downloaded"], 1)
+            row = self.store.db.execute("SELECT * FROM spamassassin_metadata").fetchone()
+            self.assertEqual((row["verdict"], row["score"]), ("yes", 8))
+            self.assertEqual(json.loads(row["tests"]), ["SYNTHETIC"])
+            self.store.db.execute("DELETE FROM spamassassin_metadata")
+            self.store.db.commit()
+            self.assertEqual(export(**options)[0]["already_stored"], 1)
+        self.assertEqual(self.store.db.execute(
+            "SELECT COUNT(*) FROM spamassassin_metadata").fetchone()[0], 1)
+        self.assertEqual(len([c for c in connection.calls
+                              if c[0] == "FETCH" and "BODY.PEEK" in c[2]]), 1)
+
     def test_account_alias_cannot_mix_mailboxes(self):
         self.store.register_account("a", "example.invalid", 993, "user-a")
         with self.assertRaises(ValueError):
