@@ -10,7 +10,7 @@ import tempfile
 from .diagnostics import event
 
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 FOLDER_LABELS = {
     "ham-sample": ("ham", "user-folder"),
     "Junk": ("spam", "user-folder"),
@@ -123,11 +123,12 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys=ON")
         version = self.db.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (0, 1, 2, 3, 4, SCHEMA_VERSION):
+        if version not in (0, 1, 2, 3, 4, 5, SCHEMA_VERSION):
             self.db.close()
             raise ValueError(f"Unsupported corpus schema version: {version}")
         if 0 < version < SCHEMA_VERSION:
-            prefix = "pre-normalization" if version < 4 else "pre-review"
+            prefix = ("pre-normalization" if version < 4 else
+                      "pre-review" if version < 5 else "pre-metadata")
             backup = self.root / "snapshots" / f"{prefix}-schema{version}.sqlite"
             if not backup.exists():
                 fd = os.open(backup, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -225,7 +226,6 @@ class Store:
                 PRAGMA user_version=4;
                 COMMIT;
             """)
-
         if version < 5:
             self.db.executescript("""
                 BEGIN;
@@ -240,6 +240,23 @@ class Store:
                         SELECT 1 FROM review_retractions x WHERE x.review_id=r.id
                     );
                 PRAGMA user_version=5;
+                COMMIT;
+            """)
+        if version < 6:
+            self.db.executescript("""
+                BEGIN;
+                CREATE TABLE IF NOT EXISTS spamassassin_metadata (
+                    artifact_sha256 TEXT NOT NULL, index_version TEXT NOT NULL,
+                    headers TEXT NOT NULL, header_count INTEGER NOT NULL,
+                    verdict TEXT, score REAL, required_score REAL,
+                    tests TEXT NOT NULL, checker_versions TEXT NOT NULL,
+                    warnings TEXT NOT NULL,
+                    indexed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY(artifact_sha256,index_version)
+                );
+                CREATE INDEX IF NOT EXISTS spamassassin_verdict
+                    ON spamassassin_metadata(index_version,verdict,score);
+                PRAGMA user_version=6;
                 COMMIT;
             """)
 
@@ -271,6 +288,8 @@ class Store:
         return self.root / "derived" / digest[:2] / f"{digest}.eml"
 
     def save_normalized(self, source, algorithm, result):
+        from .spamassassin_metadata import index_metadata
+
         digest = hashlib.sha256(result.content).hexdigest()
         if digest != source:
             path = self.derived_path(digest)
@@ -305,12 +324,15 @@ class Store:
                 (source, algorithm, digest, len(result.content), result.status,
                  json.dumps(metadata), json.dumps(result.steps), json.dumps(result.warnings)),
             )
+            index_metadata(self.db, digest, result.content)
 
     def effective_path(self, source, effective):
         return self.message_path(source) if source == effective else self.derived_path(effective)
 
     def add(self, account, folder, validity, uid, internal_date, raw, *,
             raw_internal_date=None, date_warning=None):
+        from .spamassassin_metadata import index_metadata
+
         digest = hashlib.sha256(raw).hexdigest()
         path = self.message_path(digest)
         private_directory(path.parent)
@@ -343,6 +365,7 @@ class Store:
                 (account, folder, validity, uid, digest, internal_date, label, source,
                  raw_internal_date, date_warning),
             )
+            index_metadata(self.db, digest, raw)
         if warnings:
             event("metadata_fallback", level=logging.WARNING, folder=folder, uid=uid,
                   uidvalidity=validity, warnings=warnings)

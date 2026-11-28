@@ -3,6 +3,8 @@ import unittest
 from unittest.mock import patch
 
 from hamlet.prompts import PROMPT_VERSION, SPAM_SYSTEM_PROMPT, render_email
+from hamlet.normalization import normalize_message
+from hamlet.spamassassin_metadata import strip_spamassassin_headers
 
 
 class PromptTests(unittest.TestCase):
@@ -42,6 +44,49 @@ class PromptTests(unittest.TestCase):
         rendered = render_email(raw)
         self.assertIn("Visible message", rendered)
         self.assertNotIn("SECRET_", rendered)
+
+    def test_exact_payload_is_independent_of_top_level_spamassassin_headers(self):
+        raw = (
+            b"From: sender@example.invalid\r\nSubject: Your receipt\r\n"
+            b"X-Spam-Status: Yes, score=99 SENTINEL_SCORE\r\n"
+            b"X-Spam-Report: SENTINEL_REPORT\r\n folded SENTINEL_REPORT\r\n"
+            b"X-Spam-Status: No, score=-99 SENTINEL_CONFLICT\r\n"
+            b"Content-Type: text/html\r\n\r\n<p>Receipt</p>"
+            b"<a href='https://example.invalid'>Details</a>"
+        )
+        self.assertEqual(render_email(raw, 4000),
+                         render_email(strip_spamassassin_headers(raw), 4000))
+        self.assertNotIn("SENTINEL_", render_email(raw, 4000))
+
+    def test_normalization_keeps_wrapper_verdict_and_identity_out_of_model_input(self):
+        raw = (
+            b"From: SENTINEL_WRAPPER@example.invalid\nSubject: SENTINEL_SUBJECT\n"
+            b"X-Spam-Status: Yes, score=99 required=5 tests=SENTINEL_RULE\n"
+            b"Content-Type: multipart/mixed; boundary=report\n\n"
+            b"--report\nContent-Type: text/plain\n\n"
+            b"Spam detection software has identified this incoming email as possible spam.\n"
+            b"The original message has been attached. SENTINEL_REPORT\n"
+            b"--report\nContent-Type: message/rfc822\n"
+            b"Content-Disposition: attachment\n\n"
+            b"From: sender@example.invalid\nSubject: Your receipt\n\nActual receipt.\n"
+            b"--report--\n"
+        )
+        original = bytes(raw)
+        normalized = normalize_message(raw)
+        self.assertEqual(normalized.status, "unwrapped")
+        payload = render_email(normalized.content, 4000)
+        self.assertNotIn("SENTINEL_", payload)
+        self.assertIn("Actual receipt.", payload)
+        self.assertEqual(json.loads(payload)["headers"]["Subject"], "Your receipt")
+        self.assertEqual(raw, original)
+
+    def test_filter_discussion_in_authored_content_is_not_silently_deleted(self):
+        raw = (b"Subject: Re: [SPAM] diagnosis\nX-Spam-Status: SECRET_HEADER\n\n"
+               b"The forwarded X-Spam-Status: Yes, score=8 needs investigation.")
+        rendered = render_email(strip_spamassassin_headers(raw), 4000)
+        self.assertNotIn("SECRET_HEADER", rendered)
+        self.assertIn("[SPAM]", json.loads(rendered)["headers"]["Subject"])
+        self.assertIn("X-Spam-Status: Yes, score=8", json.loads(rendered)["body"])
 
     def test_prefers_plain_and_falls_back_to_visible_html(self):
         raw = (

@@ -98,10 +98,12 @@ UID, exception class, and stack locations, but never exception text, mail header
 values, bodies, passwords, or stack locals. Redirect stderr into the private data
 directory, not the repository. Warnings are not dropped messages.
 
-Schema version 5 automatically migrates earlier versions while retaining entries
-and reviews, with a SQLite backup under `snapshots/`. Version 5 adds append-only
-review retractions so undo restores the prior state without deleting history.
-As before, run only one writer at a time and back up data before updates.
+Schema version 6 automatically migrates earlier versions while retaining entries
+and reviews, with a SQLite backup under `snapshots/`. Version 5 added append-only
+review retractions so undo restores the prior state without deleting history;
+version 6 adds a rebuildable SpamAssassin header index. Upgrading version 5 creates
+`snapshots/pre-metadata-schema5.sqlite` first. As before, run only one writer at a
+time and back up data before updates.
 
 Folder labels are provisional: INBOX/spam reflect classifier decisions;
 Junk/ham-sample reflect user curation. Human reviews remain separate and
@@ -116,6 +118,52 @@ raw mail to external services without an explicit data-handling decision.
 Snapshots record source observations and all label events, not train/test splits.
 Keep final-holdout mail out of prompt tuning; existing SpamAssassin verdict headers
 must be deliberately handled before constructing classifier inputs.
+
+## SpamAssassin metadata and model-input isolation
+
+Keep archived `.eml` bytes immutable, including their SpamAssassin headers.
+Removing headers from archives would change source hashes, discard provenance,
+and potentially break report-wrapper recognition. Instead, index observations
+separately in private SQLite:
+
+```sh
+python3 -m hamlet corpus index-spamassassin
+```
+
+This offline, resumable command indexes all existing source and historical derived
+artifacts without re-normalizing, regrouping, resplitting, or relabeling mail.
+It verifies each newly indexed file's hash and commits batches of 500; rerunning
+skips the current index version. `corpus verify` separately checks all archives,
+including already indexed files. New downloads automatically index the source and
+normalized original in their storage transactions. Resuming an export also repairs
+missing index rows for skipped messages without downloading their bodies again.
+
+`spamassassin_metadata` is keyed by `(artifact_sha256, index_version)`, currently
+`spamassassin-headers-v1`. It records ordered, duplicate/folded top-level
+`X-Spam`, `X-Spam-*`, `X-SpamAssassin`, and `X-SpamAssassin-*` header observations,
+plus parsed verdict, score (including historical `hits=`), required score, tests,
+checker versions and fixed-code warnings. Conflicting scalar observations become
+null with a warning. Header parsing is bounded at 1,000,000 bytes; warnings identify
+incomplete observations. The immutable archive remains the full-fidelity source.
+These are **unverified observations**, not authenticated receiver verdicts,
+human labels, or training targets. Join source/effective artifact hashes to their
+existing provenance records. The auxiliary index is rebuildable and is not part
+of label snapshots.
+
+The classifier boundary remains the versioned email renderer: it emits only
+From/To/Subject/Date and inline text from the normalized original. Neither the raw
+email, the SQLite index, nor corpus labels are added elsewhere in local/hosted
+requests. Top-level SpamAssassin headers are excluded by this allowlist; a
+byte-preserving removal helper supports offline comparisons without MIME
+reserialization. It is not necessary to rewrite the archive or strip headers
+before wrapper normalization.
+
+This boundary does **not** automatically sanitize authored or quoted header text,
+subject tags, or custom reports embedded in message content. Preserve genuine
+discussion; investigate receiver-inserted artifacts before introducing a separately
+versioned correction. Compare exact payloads before paying for another evaluation.
+The frozen original and `email-text-v2` benchmark findings are recorded in
+[`docs/evaluations.md`](docs/evaluations.md).
 
 ## Attached-email normalization
 

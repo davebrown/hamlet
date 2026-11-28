@@ -174,3 +174,73 @@ Completion: 5 / 5 verified runs. Release target remains one-sided 95% ham-FPR up
   manifest and label snapshot. All **132 tests passed** with ResourceWarnings
   treated as errors; `git diff --check` passed. No Opus, Sonnet or mini inference,
   relabeling, corpus resplitting, commits or pushes were performed.
+
+## SpamAssassin input-isolation investigation - 2026-11-28 UTC
+
+Follow-up to [issue #2](https://github.com/davebrown/hamlet/issues/2).
+**No inference rerun was needed; additional API fees: $0.00.** Removing
+SpamAssassin headers does not change any reconstructed benchmark payload, so
+another model run would not constitute a with/without-evidence experiment.
+All previous evaluation rows, Run IDs, predictions and audited-label results
+remain unchanged.
+
+The investigation reconstructed the same frozen 2,000-message benchmark for
+both the original extractor (called `email-text-v1` here) and `email-text-v2`,
+using the original implementation hash and verified source/effective bytes.
+For each effective original, only top-level SpamAssassin header fields and their
+continuations were removed, preserving every other wire byte. There was no MIME
+reserialization, body modification, budget change, or system-prompt change.
+Each exact serialized 4,000-character-budget email JSON was compared before and
+after removal:
+
+| Check | Original extraction | Enhanced `email-text-v2` |
+| --- | ---: | ---: |
+| Frozen messages | 2,000 | 2,000 |
+| Archived sources containing SpamAssassin headers | 1,895 | 1,895 |
+| Effective originals still containing SpamAssassin headers | 916 | 916 |
+| Report-wrapped sources already unwrapped | 980 | 980 |
+| Payloads changed by top-level header removal | **0** | **0** |
+| Unexpected header keys in model JSON | **0** | **0** |
+| Payloads matching investigated filtering-artifact markers | **0** | **0** |
+
+Marker checks covered SpamAssassin mentions, known report prose/rule tables,
+embedded or quoted `X-Spam*` header text, filtering-verdict phrases, and common
+spam/junk subject decorations. None matched either version's selected headers
+or body; none of the archived source subjects matched the investigated tags.
+The 980 unwrapped inputs use inner message headers/body, not wrapper identities
+or report prose. Synthetic regressions verify this path with distinctive
+wrapper/score/report sentinels. Both local Ollama and hosted Anthropic/OpenAI
+request construction were traced: they receive the same renderer's system/user
+strings, not raw email bytes or separately appended SpamAssassin metadata.
+Mocked request-boundary tests confirm those exclusions without network calls.
+
+The reconstructed enhanced fingerprint remains
+`8b556670f1706d8b6c5f01a143d7e967bd22b6e44ddc0713513223e9b2cd8464`,
+matching its saved runs. The reconstructed original fingerprint is
+`96bdb67b4bc10b3739f85f81194f425289893272c73cd185f6123a4871beee00`;
+original reports predate input-fingerprint recording. The manifest hash is the
+same one recorded above. Private aggregate reports and per-message evidence are
+under `~/hamlet-data/runs/spamassassin-isolation/`.
+
+Separately, schema 6 now indexes **166,492 distinct archived artifacts**:
+122,551 sources and 43,941 derived originals. **117,284** contain matching
+headers, totaling **398,385 ordered header observations**. The versioned SQLite
+index preserves raw observations and parsed verdicts, scores (including legacy
+`hits=`), thresholds, tests, checker versions and warnings, without promoting
+them to trusted labels. New and resumed exports maintain the index automatically.
+Backfill idempotence was verified. Full archive verification found no failures
+across all 122,551 source files, 43,941 derived files and 164,860 normalization
+records. Checksums confirmed all **13 pre-existing corpus tables** and **22,095
+pre-existing private run/snapshot files** unchanged; the schema-5 backup is private.
+All **143 tests** pass with ResourceWarnings treated as errors, and
+`git diff --check` passes.
+
+**Conclusion and limits:** no SpamAssassin-evidence exposure was found in the
+examined frozen inputs, and there is no changed treatment from which to estimate
+an effect on predictions. This is not a causal estimate of what exposing headers
+would do, a guarantee about unrecognized custom artifacts or future messages, or
+a claim that archives lack filtering headers. Authored/quoted filter discussion
+and subject tags are intentionally not blindly deleted; regression tests make
+that limitation explicit. Most benchmark labels also remain SpamAssassin-derived,
+which is a separate label-quality concern, not model-input leakage. These findings
+do not upgrade the benchmarks into release-safety evidence.
