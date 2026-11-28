@@ -302,7 +302,8 @@ def _validate_log(path):
 
 
 def _compatible_parameters(runs, parameters):
-    identity = ("manifest_sha256", "prompt_version", "prompt_implementation",
+    identity = ("manifest_sha256", "prompt_version", "extraction_version",
+                "input_fingerprint_sha256", "prompt_implementation",
                 "system_prompt_sha256", "max_chars", "per_label", "model", "spec")
     matches = []
     for path in runs.glob("hosted-*/parameters.json"):
@@ -317,7 +318,8 @@ def _compatible_parameters(runs, parameters):
 
 
 def evaluate(manifest_path, data_root, *, models=None,
-             evaluation_log="docs/evaluations.md", environment=None, resilient=False):
+             evaluation_log="docs/evaluations.md", environment=None, resilient=False,
+             progress_path=None):
     """Run selected models sequentially, with one outstanding paid request at most."""
     root = Path(data_root).expanduser().resolve()
     runs = private_directory(root / "runs")
@@ -332,6 +334,8 @@ def evaluate(manifest_path, data_root, *, models=None,
         _validate_log(evaluation_log)
         common = {
             "manifest_sha256": manifest_hash, "prompt_version": prompts.PROMPT_VERSION,
+            "extraction_version": prompts.EXTRACTION_VERSION,
+            "input_fingerprint_sha256": prompts.input_fingerprint(samples, 4000),
             "prompt_implementation": _hash_file(prompts.__file__),
             "system_prompt_sha256": hashlib.sha256(prompts.SPAM_SYSTEM_PROMPT.encode()).hexdigest(),
             "runner_implementation": _hash_file(__file__),
@@ -346,7 +350,10 @@ def evaluate(manifest_path, data_root, *, models=None,
                           for model, value in parameters.items()}
         run_ids = {model: _digest(parameters[model]) for model in selected}
         job_id = _digest(run_ids)
-        progress_path = runs / "hosted-progress.json"
+        progress_path = (runs / "hosted-progress.json" if progress_path is None
+                         else Path(progress_path).expanduser().resolve())
+        if not progress_path.is_relative_to(runs) or progress_path.parent != runs:
+            raise ValueError("Progress file must be directly inside the private runs directory")
         progress = {
             "run_id": job_id, "status": "running", "started_at": _now(), "ended_at": None,
             "model_concurrency": 1, "models": {},
@@ -621,6 +628,8 @@ def main(argv=None):
     parser.add_argument("--model", action="append", choices=list(MODEL_SPECS))
     parser.add_argument("--data-root", type=Path)
     parser.add_argument("--evaluation-log", type=Path, default=Path("docs/evaluations.md"))
+    parser.add_argument("--progress-path", type=Path,
+                        help="Separate private runs progress file for an independent batch.")
     parser.add_argument(
         "--resilient", action="store_true",
         help="Resume compatible runs and retry transient/uncertain requests up to 5 times; "
@@ -631,7 +640,7 @@ def main(argv=None):
         result = evaluate(
             args.manifest, args.data_root or environment.get("HAMLET_DATA_ROOT", "~/hamlet-data"),
             models=args.model, evaluation_log=args.evaluation_log, environment=environment,
-            resilient=args.resilient)
+            resilient=args.resilient, progress_path=args.progress_path)
     except Exception:
         # Exception strings/tracebacks may contain request payloads or credentials.
         print("Hosted benchmark stopped. Check private artifacts and configuration; no automatic retry.")

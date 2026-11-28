@@ -312,6 +312,20 @@ the entire job. Only explicitly safe rejected HTTP 429 responses receive bounded
 1/2-second backoff (at most three attempts); billable invalid labels are not
 retried. Later invalid labels with complete usage are counted as invalid.
 
+Classifier input extraction is versioned independently from the `spam-v1`
+instructions: `email-text-v2` decodes at most 100,000 HTML source characters before
+stripping markup/styles, and replaces only recognized plain-text placeholders
+when useful HTML is available. The final JSON allowance remains 4,000 characters
+for benchmarks, with unchanged header, MIME-part, raw-byte and attachment limits.
+Both runners include the extraction version and implementation hash in run
+identity; older runs are not resumed with the new extractor.
+
+Use `--progress-path /private/path/to/hamlet-data/runs/hosted-progress-email-text-v2.json`
+to isolate a new hosted batch from previous progress and review-UI discovery.
+This optional path must be directly inside the private `runs` directory.
+The evaluation log passed to the runner uses original manifest labels; audited
+rescoring must be separately identified rather than mixing label bases.
+
 Private `runs/hosted-progress.json` is initialized before inference and updated
 after every result. Per-model `runs/hosted-<hash>/` contains parameters, aggregate
 report, atomic per-row journals and a durable in-flight marker. Files are mode
