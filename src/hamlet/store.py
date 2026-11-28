@@ -10,7 +10,7 @@ import tempfile
 from .diagnostics import event
 
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 FOLDER_LABELS = {
     "ham-sample": ("ham", "user-folder"),
     "Junk": ("spam", "user-folder"),
@@ -123,11 +123,12 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA foreign_keys=ON")
         version = self.db.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (0, 1, 2, 3, SCHEMA_VERSION):
+        if version not in (0, 1, 2, 3, 4, SCHEMA_VERSION):
             self.db.close()
             raise ValueError(f"Unsupported corpus schema version: {version}")
-        if 0 < version < 4:
-            backup = self.root / "snapshots" / f"pre-normalization-schema{version}.sqlite"
+        if 0 < version < SCHEMA_VERSION:
+            prefix = "pre-normalization" if version < 4 else "pre-review"
+            backup = self.root / "snapshots" / f"{prefix}-schema{version}.sqlite"
             if not backup.exists():
                 fd = os.open(backup, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
                 os.close(fd)
@@ -222,6 +223,23 @@ class Store:
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                 );
                 PRAGMA user_version=4;
+                COMMIT;
+            """)
+
+        if version < 5:
+            self.db.executescript("""
+                BEGIN;
+                CREATE TABLE IF NOT EXISTS review_retractions (
+                    review_id INTEGER PRIMARY KEY REFERENCES reviews(id),
+                    reason TEXT NOT NULL,
+                    retracted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE VIEW IF NOT EXISTS active_reviews AS
+                    SELECT r.* FROM reviews r
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM review_retractions x WHERE x.review_id=r.id
+                    );
+                PRAGMA user_version=5;
                 COMMIT;
             """)
 
@@ -349,10 +367,12 @@ class Store:
             "SELECT * FROM entries ORDER BY account,folder,uidvalidity,uid"
         )]
         reviews = [dict(row) for row in self.db.execute("SELECT * FROM reviews ORDER BY id")]
+        retractions = [dict(row) for row in self.db.execute(
+            "SELECT * FROM review_retractions ORDER BY review_id")]
         accounts = [dict(row) for row in self.db.execute("SELECT * FROM accounts ORDER BY account")]
         content = json.dumps(
             {"schema_version": SCHEMA_VERSION, "accounts": accounts,
-             "entries": entries, "reviews": reviews},
+             "entries": entries, "reviews": reviews, "review_retractions": retractions},
             sort_keys=True, indent=2,
         ).encode()
         digest = hashlib.sha256(content).hexdigest()

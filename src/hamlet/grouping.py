@@ -149,8 +149,8 @@ def corpus_rows(store, algorithm):
         SELECT e.account,e.sha256,e.provisional_label,
                m.message_id,m.in_reply_to,m.references_header,r.label AS reviewed_label
         FROM entries e JOIN messages m USING(sha256)
-        LEFT JOIN reviews r ON r.id=(
-            SELECT MAX(r2.id) FROM reviews r2
+        LEFT JOIN active_reviews r ON r.id=(
+            SELECT MAX(r2.id) FROM active_reviews r2
             WHERE r2.account=e.account AND r2.sha256=e.sha256)
         ORDER BY e.account,e.sha256
     """)

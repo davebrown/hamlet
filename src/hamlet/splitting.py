@@ -88,8 +88,8 @@ def build_split(store, test_fraction=.2):
     normalized = {row["source_sha256"]: dict(row) for row in store.db.execute(
         "SELECT * FROM normalized_messages WHERE algorithm=?", (algorithm,))}
     latest = {(row["account"], row["sha256"]): dict(row) for row in store.db.execute("""
-        SELECT r.id,r.account,r.sha256,r.label FROM reviews r
-        WHERE r.id=(SELECT MAX(r2.id) FROM reviews r2
+        SELECT r.id,r.account,r.sha256,r.label FROM active_reviews r
+        WHERE r.id=(SELECT MAX(r2.id) FROM active_reviews r2
                     WHERE r2.account=r.account AND r2.sha256=r.sha256)
     """)}
     records = {}

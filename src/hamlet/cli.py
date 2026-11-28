@@ -173,7 +173,7 @@ def run(args, store):
         query = """
             SELECT DISTINCT e.sha256 FROM entries e
             WHERE e.account=? AND NOT EXISTS (
-                SELECT 1 FROM reviews r WHERE r.account=e.account AND r.sha256=e.sha256)
+                SELECT 1 FROM active_reviews r WHERE r.account=e.account AND r.sha256=e.sha256)
         """
         parameters = [args.account]
         if args.folder:

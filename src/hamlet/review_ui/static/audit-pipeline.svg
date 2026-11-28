@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="1440" viewBox="0 0 1160 1440" role="img" aria-labelledby="title description">
+  <title id="title">Hamlet: from provisional folders to audited evaluations</title>
+  <desc id="description">Six stages: preserve evidence and define policy; run representative and targeted human audits; review related families without blindly propagating labels; improve and version rendering; use models to propose reviews; rescore and evaluate with a blind holdout. Model proposals loop back to human review. Only development results feed prompt optimization.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#466653"/></marker>
+    <style>
+      text { font-family: system-ui, -apple-system, sans-serif; fill: #20342c; }
+      .title { font-size: 34px; font-weight: 700; letter-spacing: -1px; }
+      .subtitle { font-size: 17px; fill: #64736a; }
+      .heading { font-size: 22px; font-weight: 650; }
+      .body { font-size: 17px; }
+      .small { font-size: 15px; fill: #64736a; }
+      .number { font-size: 21px; font-weight: 700; fill: white; text-anchor: middle; }
+      .box { fill: white; stroke: #ccd9ca; stroke-width: 1.5; rx: 12px; }
+      .arrow { fill: none; stroke: #466653; stroke-width: 2; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect width="1160" height="1440" fill="#f7f7f2"/>
+  <text x="54" y="66" class="title">Better labels before better prompts.</text>
+  <text x="54" y="99" class="subtitle">Hamlet's audit pipeline / human decisions, immutable evidence, honest evaluation</text>
+
+  <rect x="54" y="133" width="1052" height="67" rx="10" fill="#eaf0e5"/>
+  <text x="77" y="160" class="body" font-weight="650">First: reserve a group-disjoint blind holdout.</text>
+  <text x="77" y="184" class="small">Audit it separately. Keep its messages and results away from the prompt-optimization agent.</text>
+
+  <rect x="94" y="230" width="756" height="129" class="box"/>
+  <circle cx="127" cy="266" r="20" fill="#245c43"/><text x="127" y="273" class="number">1</text>
+  <text x="164" y="274" class="heading">Preserve evidence + define labeling policy</text>
+  <text x="164" y="308" class="body">Keep original mail, folder observations and every review event.</text>
+  <text x="164" y="335" class="small">Separate provisional labels, model proposals, human decisions and inherited labels.</text>
+  <path d="M472 359 V390" class="arrow"/>
+
+  <rect x="94" y="396" width="756" height="180" class="box"/>
+  <circle cx="127" cy="432" r="20" fill="#245c43"/><text x="127" y="439" class="number">2</text>
+  <text x="164" y="440" class="heading">Run two human-audit streams</text>
+  <rect x="164" y="462" width="307" height="83" rx="7" fill="#eef4ec"/>
+  <text x="180" y="489" class="body" font-weight="650">Representative sample</text>
+  <text x="180" y="515" class="small">Measure label quality across the corpus.</text>
+  <rect x="491" y="462" width="332" height="83" rx="7" fill="#f8f0e2"/>
+  <text x="507" y="489" class="body" font-weight="650">Targeted disagreement queue</text>
+  <text x="507" y="515" class="small">Find errors, critical ham and broken input.</text>
+  <path d="M472 576 V607" class="arrow"/>
+
+  <rect x="94" y="613" width="756" height="123" class="box"/>
+  <circle cx="127" cy="649" r="20" fill="#245c43"/><text x="127" y="656" class="number">3</text>
+  <text x="164" y="657" class="heading">Scale through reviewed message families</text>
+  <text x="164" y="690" class="body">Inspect representatives and outliers. Reuse exact duplicates carefully.</text>
+  <text x="164" y="716" class="small">Similar templates are not identical truth. Inherited labels remain a separate tier.</text>
+  <path d="M472 736 V767" class="arrow"/>
+
+  <rect x="94" y="773" width="756" height="145" class="box"/>
+  <circle cx="127" cy="809" r="20" fill="#245c43"/><text x="127" y="816" class="number">4</text>
+  <text x="164" y="817" class="heading">Improve + version the renderer</text>
+  <text x="164" y="851" class="body">Parse HTML before limiting visible text; handle MIME alternatives.</text>
+  <text x="164" y="878" class="body">Strip presentation noise and flag missing or truncated evidence.</text>
+  <text x="164" y="902" class="small">Local corpus-wide diagnostics. Preserve the old renderer and frozen runs.</text>
+  <path d="M472 918 V949" class="arrow"/>
+
+  <rect x="94" y="955" width="756" height="123" class="box"/>
+  <circle cx="127" cy="991" r="20" fill="#245c43"/><text x="127" y="998" class="number">5</text>
+  <text x="164" y="999" class="heading">Use models to propose, not certify</text>
+  <text x="164" y="1032" class="body">Triage development mail; escalate disagreement and uncertainty.</text>
+  <text x="164" y="1058" class="small">Human adjudication plus random agreement checks guard against shared model errors.</text>
+  <path d="M850 1018 H1034 V486 H850" class="arrow" stroke-dasharray="7 6"/>
+  <text x="881" y="700" class="body" font-weight="650">Review loop</text>
+  <text x="881" y="726" class="small">New proposals</text>
+  <text x="881" y="749" class="small">return to people.</text>
+  <text x="881" y="784" class="small">Agreement alone</text>
+  <text x="881" y="807" class="small">is not audited truth.</text>
+  <path d="M472 1078 V1109" class="arrow"/>
+
+  <rect x="94" y="1115" width="756" height="153" class="box"/>
+  <circle cx="127" cy="1151" r="20" fill="#245c43"/><text x="127" y="1158" class="number">6</text>
+  <text x="164" y="1159" class="heading">Rescore + publish versioned audit sets</text>
+  <text x="164" y="1193" class="body">Rescore saved predictions with corrected labels; rerun if inputs change.</text>
+  <text x="164" y="1220" class="body">Release audited development data to the prompt-optimization agent.</text>
+  <text x="164" y="1246" class="small">Keep the final holdout sealed until model, prompt, renderer and routing are frozen.</text>
+  <path d="M472 1268 V1300" class="arrow"/>
+  <rect x="211" y="1307" width="522" height="62" rx="31" fill="#245c43"/>
+  <text x="472" y="1346" text-anchor="middle" font-size="20" font-weight="650" fill="white" style="fill:white">Tune on development. Then evaluate blind.</text>
+  <text x="54" y="1410" class="small">This is the planned pipeline. The first workbench provides human decisions, safe text viewing and durable queues.</text>
+</svg>

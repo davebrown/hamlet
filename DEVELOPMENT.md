@@ -98,9 +98,10 @@ UID, exception class, and stack locations, but never exception text, mail header
 values, bodies, passwords, or stack locals. Redirect stderr into the private data
 directory, not the repository. Warnings are not dropped messages.
 
-Schema version 4 automatically migrates versions 1–3 while retaining entries and
-reviews, with a pre-normalization SQLite backup under `snapshots/`. As before,
-run only one writer at a time and back up data before updates.
+Schema version 5 automatically migrates earlier versions while retaining entries
+and reviews, with a SQLite backup under `snapshots/`. Version 5 adds append-only
+review retractions so undo restores the prior state without deleting history.
+As before, run only one writer at a time and back up data before updates.
 
 Folder labels are provisional: INBOX/spam reflect classifier decisions;
 Junk/ham-sample reflect user curation. Human reviews remain separate and
@@ -360,3 +361,85 @@ recorded as unknown rather than invented. Only completed runs append aggregate,
 idempotent rows to the existing evaluation log; no private message IDs are logged.
 Known usage from failed attempts is included once. Reports and log rows explicitly
 warn when unknown attempt charges remain, even if every email was classified.
+
+## Local review workbench
+
+The app lives in `src/hamlet/review_ui/` and needs no additional dependencies:
+
+```sh
+.venv/bin/python -m hamlet.review_ui --data-root ~/hamlet-data
+# Open http://127.0.0.1:8765
+# Optional: --benchmark /private/path/to/benchmark.json --account ACCOUNT
+# Optional: --random-limit 1000 --seed audit-pilot-1 --port 8765
+```
+
+The default benchmark is discovered from completed hosted runs. The first queue
+contains their disagreements with provisional labels (126 in the initial runs).
+The second is a seeded random sample from the full **development** partition in
+that benchmark's split manifest, not just the benchmark's 2,000 messages. The test
+partition stays out of the random queue. These are development audit queues, not
+representative final-release evidence. Sampling is over distinct source messages;
+campaign independence and representative stratified auditing remain future work.
+Known ambiguous/limited extractions are not silently included.
+
+Review the subject, actual sender header and date. **H** marks ham, **S** marks
+spam, **U** records unsure, **Space** opens the body, and **Backspace** undoes a
+decision. There is also an optional note. Labels and model votes stay hidden.
+Decisions commit immediately to the existing private corpus, including whether
+the body was requested. Unsure completes that queue item but remains unresolved
+for corpus splitting. Undo appends a retraction; grouping, splitting and CLI
+review selection all ignore retracted decisions. Existing reviews, source mail,
+folder observations and frozen manifests are never rewritten. Stale submissions
+are rejected, and an uncertain save response requires refresh before continuing.
+
+Queues and their original order persist in private `corpus.sqlite` across server
+restarts. An increased sample limit or a changed seed creates a new queue, excluding
+already reviewed messages. UI queue progress is not a new IMAP folder or a model
+proposal. Do not run other corpus maintenance writers during review.
+
+Use **Review unsure** to create or reopen a snapshot queue of the current
+unsure messages already encountered in your review queues. Relabeling appends a
+new decision; it does not erase the earlier unsure review or reset completed
+queues. Reloading resumes the same pass, and undo restores the prior unsure
+decision. **U** can leave a message unsure while advancing this pass; use
+**Review unsure** again for another pass over anything still unresolved.
+
+The server binds only to `127.0.0.1`, validates Host/Origin and requires a
+per-process token for API requests. It has no mail/model API calls or external
+assets, does not log requests, and returns no-store responses. Private content is
+inserted only as text. Bodies load on demand after a content-hash check; HTML is
+converted to inert text, never embedded as active markup. Other MIME alternatives
+can be inspected, but attachments, links and remote images are never opened.
+This fuller **human viewer is separate from the unchanged classifier renderer**.
+It is a local single-user tool, not an authenticated multi-user or public service.
+
+### Audit pipeline
+
+![Six-stage label audit and rendering pipeline](docs/audit-pipeline.png)
+
+[Editable SVG](src/hamlet/review_ui/static/audit-pipeline.svg), also available
+from the workbench's **Audit pipeline** link.
+
+The diagram distinguishes the planned broader audit pipeline from the first UI.
+Human reviews, queues and safe body viewing are implemented here; corpus-wide
+model proposals, family-label propagation, classifier renderer v2, and the prompt
+optimizer are not. Reserve a new blind holdout before broad error-driven tuning.
+
+## Deferred mail-host work
+
+- [ ] Verify and harden inbound email authentication and filtering coverage
+  ([issue #1](https://github.com/davebrown/hamlet/issues/1)).
+
+This is deferred operational work, not authorization to change the mail host.
+Verify SPF, DKIM and DMARC execution on all intended inbound routes, resolve
+plugin/rule activation discrepancies, and define narrow relay and authentication
+header trust boundaries. Correct reputation-provider error handling and scan
+bypasses before tightening authentication scores or delivery policy.
+
+Assess whether Postfix-stage verification adds value over post-acceptance
+SpamAssassin checks. Test forwarding and mailing lists before introducing
+stronger DMARC disposition or trusted ARC exceptions. Begin with observation
+and scoring, preserve recoverable delivery, and establish filtering-health
+monitoring. Optional MTA-STS/TLS reporting is separate transport-policy work;
+DANE requires operational DNSSEC. Inbound TLS certificate remediation is being
+handled separately and is excluded from this task.

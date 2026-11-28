@@ -141,6 +141,26 @@ class SplittingTests(unittest.TestCase):
         self.assertIsNone(insufficient["manifest_path"])
         self.assertIsNone(report["benchmark_manifest_path"])
 
+    def test_retracted_reviews_restore_previous_labels_and_provisional_state(self):
+        reviewed = self.add("reviewed", folder="Junk")
+        unreviewed = self.add("unreviewed")
+        self.store.review("a", reviewed, "spam")
+        self.store.review("a", reviewed, "ham")
+        self.store.review("a", unreviewed, "spam")
+        rows = self.store.db.execute("SELECT id FROM reviews ORDER BY id").fetchall()
+        with self.store.db:
+            self.store.db.executemany(
+                "INSERT INTO review_retractions(review_id,reason) VALUES (?,?)",
+                [(rows[1][0], "Undo"), (rows[2][0], "Undo")])
+        group_corpus(self.store)
+        report = build_split(self.store)
+        records = {row["sha256"]: row for row in self.manifest(report)["records"]}
+        self.assertEqual(records[reviewed]["label"], "spam")
+        self.assertEqual(records[reviewed]["review_id"], rows[0][0])
+        self.assertEqual(records[unreviewed]["label"], "ham")
+        self.assertTrue(records[unreviewed]["label_provisional"])
+        self.assertIsNone(records[unreviewed]["review_id"])
+
     def test_requires_fresh_grouping_and_valid_fraction_and_keeps_single_component_development(self):
         digest = self.add("only")
         with self.assertRaisesRegex(ValueError, "grouping"):
