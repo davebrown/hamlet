@@ -173,6 +173,8 @@ def evaluate(manifest_path, data_root, *, model="llama3:latest",
     parameters = {
         "model": model, "model_digest": selected["digest"],
         "prompt_version": prompts.PROMPT_VERSION,
+        "extraction_version": prompts.EXTRACTION_VERSION,
+        "input_fingerprint_sha256": prompts.input_fingerprint(samples, max_chars),
         "prompt_implementation": hashlib.sha256(Path(prompts.__file__).read_bytes()).hexdigest(),
         "runner_implementation": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "manifest_sha256": hashlib.sha256(content).hexdigest(),

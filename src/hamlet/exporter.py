@@ -145,6 +145,7 @@ def export(store, host, username, password, account, folders, port=993,
     if retries < 0:
         raise ValueError("Retries must not be negative")
     from .normalized import algorithm_identity, normalize_source
+    from .spamassassin_metadata import index_file
 
     normalization_algorithm = algorithm_identity()
     connection = Session(host, port, username, password, factory, retries, sleep)
@@ -176,7 +177,12 @@ def export(store, host, username, password, account, folders, port=993,
                         "WHERE account=? AND folder=? AND uidvalidity=? AND uid=?",
                         (account, folder, validity, uid),
                     ).fetchone()[0]
-                    normalize_source(store, source, algorithm=normalization_algorithm)
+                    view = normalize_source(store, source, algorithm=normalization_algorithm)
+                    with store.db:
+                        index_file(store.db, source, store.message_path(source))
+                        if view["effective_sha256"] != source:
+                            index_file(store.db, view["effective_sha256"],
+                                       store.derived_path(view["effective_sha256"]))
                     skipped += 1
                     continue
                 if limit is not None and downloaded >= limit:

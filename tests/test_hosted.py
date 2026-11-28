@@ -67,6 +67,42 @@ class HostedTests(unittest.TestCase):
                                environment={"TEST_KEY": "never persist me"},
                                evaluation_log=self.log)
 
+    def test_separate_progress_preserves_original_batch(self):
+        runs = self.root / "runs"
+        runs.mkdir(mode=0o700)
+        original = runs / "hosted-progress.json"
+        original.write_text('{"original":"immutable"}\n')
+        separate = runs / "hosted-progress-email-text-v2.json"
+        with patch.object(hosted, "classify", return_value=self.result) as classify:
+            result = hosted.evaluate(
+                self.manifest, self.root, models=["first"], evaluation_log=self.log,
+                progress_path=separate, resilient=True)
+            self.assertTrue(result["complete"])
+            parameters = result["reports"]["first"]["parameters"]
+            self.assertEqual(parameters["extraction_version"], "email-text-v2")
+            self.assertEqual(original.read_text(), '{"original":"immutable"}\n')
+            self.assertEqual(json.loads(separate.read_text())["completed"], 2)
+            hosted.evaluate(
+                self.manifest, self.root, models=["first"], evaluation_log=self.log,
+                progress_path=separate, resilient=True)
+            self.assertEqual(classify.call_count, 2)
+
+    def test_extraction_revision_never_resumes_prior_predictions(self):
+        with patch.object(hosted, "classify", return_value=self.result) as classify:
+            with patch.object(hosted.prompts, "EXTRACTION_VERSION", "email-text-v1"):
+                old = hosted.evaluate(
+                    self.manifest, self.root, models=["first"],
+                    evaluation_log=self.log, resilient=True)
+            old_id = old["reports"]["first"]["run_id"]
+            old_report = self.root / "runs" / f"hosted-{old_id}" / "report.json"
+            original_bytes = old_report.read_bytes()
+            new = hosted.evaluate(
+                self.manifest, self.root, models=["first"], evaluation_log=self.log,
+                progress_path=self.root / "runs" / "enhanced-progress.json", resilient=True)
+            self.assertNotEqual(new["reports"]["first"]["run_id"], old_id)
+            self.assertEqual(classify.call_count, 4)
+            self.assertEqual(old_report.read_bytes(), original_bytes)
+
     def test_progress_cost_confusion_privacy_and_resume_idempotent_log(self):
         def inference(model, system, user, environment):
             progress = json.loads((self.root / "runs/hosted-progress.json").read_text())

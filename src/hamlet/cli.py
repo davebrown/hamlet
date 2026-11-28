@@ -50,6 +50,8 @@ def parser(environment=None):
     commands.add_parser("snapshot")
     commands.add_parser("normalize")
     commands.add_parser("normalization-report")
+    commands.add_parser("index-spamassassin",
+                        help="Index archived SpamAssassin headers without changing email bytes")
     grouping = commands.add_parser("group")
     grouping.add_argument("--spam-threshold", type=float, default=0.85)
     split = commands.add_parser("split")
@@ -73,6 +75,9 @@ def parser(environment=None):
 
 
 def run(args, store):
+    if args.command == "index-spamassassin":
+        from .spamassassin_metadata import backfill
+        return backfill(store)
     if args.command == "split":
         from .splitting import build_split
         return build_split(store, test_fraction=args.test_fraction)
@@ -173,7 +178,7 @@ def run(args, store):
         query = """
             SELECT DISTINCT e.sha256 FROM entries e
             WHERE e.account=? AND NOT EXISTS (
-                SELECT 1 FROM reviews r WHERE r.account=e.account AND r.sha256=e.sha256)
+                SELECT 1 FROM active_reviews r WHERE r.account=e.account AND r.sha256=e.sha256)
         """
         parameters = [args.account]
         if args.folder:

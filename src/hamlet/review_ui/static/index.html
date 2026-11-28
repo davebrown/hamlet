@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="hamlet-token" content="__SESSION_TOKEN__">
+  <title>Hamlet - Corpus review</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div><span class="wordmark">Hamlet</span><span class="section-label">Corpus review</span></div>
+    <div><a class="pipeline-link" href="/pipeline.svg" target="_blank" rel="noopener">Audit pipeline</a>
+      <span class="local-badge">LOCAL / PRIVATE</span></div>
+  </header>
+  <main>
+    <aside>
+      <p class="eyebrow">YOUR REVIEW QUEUES</p>
+      <nav id="queues" aria-label="Review queues"></nav>
+      <button id="review-unsure" class="quiet" disabled>Review unsure</button>
+      <div class="sidebar-note">
+        <strong>Your judgment comes first.</strong>
+        <p>Folder labels and model votes stay hidden. Nothing here moves or deletes mail.</p>
+        <p>The random queue samples the development corpus. The reserved test partition stays out.</p>
+      </div>
+    </aside>
+    <section class="workspace" aria-label="Message review">
+      <div class="workspace-heading">
+        <div><p class="eyebrow">ONE MESSAGE AT A TIME</p><h1 id="queue-title">Loading your queues...</h1></div>
+        <button id="undo" class="quiet" disabled>Undo <kbd>Backspace</kbd></button>
+      </div>
+      <div class="progress-label"><span id="progress-text"></span><span id="remaining"></span></div>
+      <progress id="progress" max="1" value="0" aria-label="Review progress"></progress>
+      <div id="counts" class="counts"></div>
+      <div id="status" role="status" aria-live="polite"></div>
+      <article id="message" hidden>
+        <p class="eyebrow" id="message-number"></p>
+        <h2 id="subject" dir="auto"></h2>
+        <dl class="metadata">
+          <dt>From</dt><dd id="sender" dir="auto"></dd>
+          <dt>Date</dt><dd id="date"></dd>
+        </dl>
+        <div class="actions">
+          <button id="spam" class="decision spam">Spam <kbd>S</kbd></button>
+          <button id="ham" class="decision ham">Ham <kbd>H</kbd></button>
+          <button id="unsure" class="decision unsure">Unsure <kbd>U</kbd></button>
+        </div>
+        <div class="card-tools">
+          <button id="toggle-body" class="quiet" aria-expanded="false">Show body <kbd>Space</kbd></button>
+          <details id="note-details"><summary>Add a note</summary>
+            <label for="note">Optional review note</label>
+            <textarea id="note" maxlength="2000" rows="3" placeholder="Useful context for a future audit"></textarea>
+          </details>
+        </div>
+        <section id="body-panel" hidden aria-label="Email body">
+          <p class="body-notice">Offline text only. Links are not active; remote images and attachments are not loaded.</p>
+          <p id="body-warnings"></p>
+          <pre id="body" dir="auto"></pre>
+          <details id="alternative-panel" hidden><summary>Other MIME text alternative</summary>
+            <pre id="alternative" dir="auto"></pre>
+          </details>
+        </section>
+      </article>
+      <section id="complete" class="complete" hidden>
+        <p class="eyebrow">ALL SAVED</p><h2>This queue is complete.</h2>
+        <p>Choose another queue, or undo a decision to revisit it.</p>
+      </section>
+      <p class="footer-note">Decisions save immediately. Unsure leaves the message unresolved for later adjudication.</p>
+    </section>
+  </main>
+</body>
+</html>
