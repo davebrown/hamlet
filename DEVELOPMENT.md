@@ -150,8 +150,10 @@ human labels, or training targets. Join source/effective artifact hashes to thei
 existing provenance records. The auxiliary index is rebuildable and is not part
 of label snapshots.
 
-The classifier boundary remains the versioned email renderer: it emits only
-From/To/Subject/Date and inline text from the normalized original. Neither the raw
+The classifier boundary remains the versioned email renderer: by default it emits
+only From/To/Subject/Date and inline text from the normalized original. The paired
+development experiment below explicitly opts into Reply-To for both arms.
+Neither the raw
 email, the SQLite index, nor corpus labels are added elsewhere in local/hosted
 requests. Top-level SpamAssassin headers are excluded by this allowlist; a
 byte-preserving removal helper supports offline comparisons without MIME
@@ -466,6 +468,56 @@ queues. Reloading resumes the same pass, and undo restores the prior unsure
 decision. **U** can leave a message unsure while advancing this pass; use
 **Review unsure** again for another pass over anything still unresolved.
 
+Use **Find similar emails** on a completed queue to investigate other possible
+folder-label errors. It first creates **Double-check starting emails** containing
+the safely normalized development messages whose latest human labels disagree
+with their unanimous recorded folder labels. Open each body before labeling;
+these new decisions supersede the pinned earlier reviews without deleting them.
+This second look is intentional: an accidental correction should not become the
+basis for a large family of suspected errors. Reverted corrections and unsure
+decisions are not used as starting examples.
+
+When that check queue is complete, **Find neighbors of checked emails** invokes
+`hamlet.label_neighbors` and creates a persistent **Similar emails - independent
+review** queue. Candidates are unreviewed development messages in `INBOX` or
+`spam` whose recorded labels differ from the checked starting example. Retrieval
+combines sender/role/domain/display-name, normalized subjects, frozen families
+and exact content identity; direct five-word body-shingle similarity and List-ID
+provide corroboration. URL targets, recipients and numbers are normalized for
+body comparison, so template matches are not proof of identical content.
+Browser-link/footer-only messages cannot qualify as strong body matches.
+Generic daemon addresses and detected first-party addresses are not used as
+broad sender anchors. Sender claims, newsletters and subscription consent still
+require judgment. Matching examples, old labels and suggested labels stay hidden
+while each candidate is independently labeled. No labels are propagated.
+
+Discovery defaults to the top 200 corroborated candidates. The private report
+records selection limits, weaker-match counts, exact seed review IDs, the frozen
+split hash and implementation/extraction identities. No new split, normalization,
+model call or mail download is performed. Candidates stay development-only even
+when the originating review queue also contains previously reviewed test mail.
+Repeated clicks resume the same queue for the same discovery snapshot; reviewed
+candidates are excluded from subsequent searches. These targeted queues cannot
+estimate population error rates or replace a separate random audit.
+
+The same reusable discovery can run offline, without opening the writable Store
+or creating UI queues:
+
+```sh
+.venv/bin/python -m hamlet.label_neighbors \
+  --data-root ~/hamlet-data --account ACCOUNT \
+  --split-manifest ~/hamlet-data/runs/split-RUN_ID/manifest.json \
+  --seed-queue REVIEW_QUEUE_ID
+# Or: --seed-file ~/hamlet-data/corrected-source-shas.json
+# That file is a JSON array of source SHA256s; current active human corrections
+# are required. The CLI trusts those explicit seeds; the UI adds the second look.
+# Optional: --limit 500 --include-weak
+```
+
+Reports are content-addressed under private `runs/label-neighbors-*/report.json`
+(directory 0700, file 0600). The CLI prints counts and the report path, not mail
+content. A sender/subject-only relative remains exploratory, not a confirmed error.
+
 The server binds only to `127.0.0.1`, validates Host/Origin and requires a
 per-process token for API requests. It has no mail/model API calls or external
 assets, does not log requests, and returns no-store responses. Private content is
@@ -486,6 +538,144 @@ The diagram distinguishes the planned broader audit pipeline from the first UI.
 Human reviews, queues and safe body viewing are implemented here; corpus-wide
 model proposals, family-label propagation, classifier renderer v2, and the prompt
 optimizer are not. Reserve a new blind holdout before broad error-driven tuning.
+
+## Blind acceptance reservation
+
+Before further prompt tuning, freeze the latest human-label snapshot and reserve
+untouched components from the existing frozen test partition:
+
+```sh
+.venv/bin/python -m hamlet.acceptance \
+  --data-root ~/hamlet-data \
+  --split-manifest ~/hamlet-data/runs/split-RUN_ID/manifest.json \
+  --label-snapshot ~/hamlet-data/runs/label-audits/LABEL_SHA256/labels.json
+```
+
+The administrative command reads split/provenance metadata and SQLite review
+history, **not email files**. It excludes every reviewed, queued or previously
+evaluated source and its known frozen component, effective content and content
+identity. Unresolved evaluation provenance or changed review history fails closed.
+It does not regroup, resplit or change labels. Run with no concurrent corpus writer.
+
+The immutable private manifest lives in `runs/acceptance-<sha256>/manifest.json`;
+`acceptance-reservation.json` activates it. Identical retries are safe; an existing
+reservation cannot be silently replaced. UI queue creation, neighbor discovery
+and local/hosted evaluation reject reserved sources and known identity/family
+aliases before reading mail or calling a model. These are application guards,
+not filesystem access controls: do not open reserved archives through other tools
+or use unguarded corpus commands to inspect or label them.
+
+This reserves a pool, **not a human-verified release test**. Folder labels remain
+explicitly provisional. Final representative sampling, blinded labeling, critical
+ham cases and a fixed acceptance protocol still need to be established. Frozen
+grouping cannot establish semantic independence or temporal representativeness.
+Do not delete the registry to bypass protection.
+
+## Company/domain mismatch experiment preparation
+
+[Issue #7](https://github.com/davebrown/hamlet/issues/7) has a separate,
+development-only preparation command:
+
+```sh
+.venv/bin/python -m hamlet.domain_mismatch \
+  --data-root ~/hamlet-data \
+  --split-manifest ~/hamlet-data/runs/split-RUN_ID/manifest.json \
+  --label-snapshot ~/hamlet-data/runs/label-audits/LABEL_SHA256/labels.json
+```
+
+This requires an active acceptance reservation for the same split. It selects only
+resolved, safely normalized, human-reviewed development sources, checks reservation
+exclusions and archive hashes, and freezes private `inputs.jsonl` and `plan.json`
+under `runs/domain-mismatch-<sha256>/` (0700 directory, 0600 files).
+It **does not execute inference, contact providers or incur API fees**.
+Historical benchmark validators remain unchanged apart from reservation guards;
+do not feed this development set to the balanced test-only benchmark runners.
+
+Both arms share the same ordered `email-text-v2` inputs, 4,000-character budget
+and opt-in `email-input-reply-to-v1` header rendering. The baseline uses the
+existing system prompt; the variant adds the company/From/Reply-To mismatch
+instruction. Legitimate third-party mailing/reply domains and absent Reply-To are
+not sufficient spam evidence. Only that instruction varies. Historical renderer
+defaults and previously evaluated payloads remain unchanged.
+
+The plan pins labels, input hashes, source-code identities, prompts and reservation.
+Gold labels and provenance stay outside the `messages(plan, row, arm)` request
+builder. Before execution, choose models and approve a cost estimate; hold model
+revision, decoding settings, limits and retry policy fixed, alternating which arm
+runs first per input. Each model needs twice the message count in requests.
+The preparation command itself never executes requests.
+
+Primary analysis is ham false positives, including every newly introduced ham
+error. Also report spam recall, invalid/failure counts, paired changes, latency,
+usage and fees. Report each random audit separately from enriched neighbor cases.
+The development advance rule is no net increase in ham false positives or invalids
+and spam recall at least 95%; it is not release qualification or proof of lift.
+Adding Reply-To also changes inputs relative to historical runs, so only the two
+new arms isolate the instruction's effect.
+
+### Executing the frozen pairs
+
+The separate runner defaults to a cost estimate with no network calls:
+
+```sh
+.venv/bin/python -m hamlet.paired \
+  ~/hamlet-data/runs/domain-mismatch-PLAN_SHA256/plan.json
+# Paid, explicit opt-in; Terra and Sol run sequentially, concurrency one:
+caffeinate -i .venv/bin/python -m hamlet.paired \
+  ~/hamlet-data/runs/domain-mismatch-PLAN_SHA256/plan.json \
+  --execute --max-cost-usd 30
+```
+
+Omit `caffeinate -i` outside macOS. Keys come from the same local configuration
+as the hosted benchmark. Both arms use existing provider settings and prices;
+no gold labels or provenance enter requests. The estimate uses UTF-8 bytes / 4
+plus request overhead and the prior nine-token output average, without cache
+savings; it is neither a quote nor an upper bound. The cost ceiling reserves
+byte-count input and maximum output allowances before each request. Unknown
+charges from interrupted/ambiguous work remain explicitly unquantified.
+
+Private `runs/paired-<run-sha256>/` directories contain frozen parameters,
+atomic per-request journals, usage, attempt records and reports, not email or
+provider response text. Batch progress has a separate `paired-progress-*.json`.
+The shared hosted-writer lock prevents overlapping paid writers. Identical
+commands validate and resume only completed prefixes; an interrupted request or
+ambiguous attempt blocks rather than silently paying again. Only explicitly
+unbilled rate-limit rejections receive up to three total attempts with backoff.
+Invalid first inputs, missing usage and truncation also stop the affected model.
+
+An explicitly approved retry of a journaled DNS failure can resume the same run
+after runner-only changes with `--model MODEL_ID --resume-run RUN_SHA256
+--retry-uncertain --execute`. Review diagnostics and obtain approval first.
+The runner preserves frozen parameters, completed predictions and the original
+possibly billed attempt; an append-only recovery record pins the authorization
+and prior report. Unknown charges remain unknown, not zero. Provider/input/model
+changes cannot use this recovery path, and a new uncertain failure needs review.
+The cost ceiling includes known spending from other runs of the same plan/round.
+
+Inspect ham false positives and new ham errors before deciding whether a repeat
+is useful. A small apparent improvement can justify one additional complete
+paired pass, not cherry-picked reruns of changed messages. Use `--round 2`
+(and optionally `--model MODEL_ID`) to preserve the original journals, reverse
+first-arm order, and otherwise retain inputs/settings. Repeated predictions
+measure run-to-run stability; they do not increase the independent mail count.
+
+After both models finish, verify journals, cohorts and billing before analysis:
+
+```sh
+.venv/bin/python -m hamlet.paired_analysis \
+  ~/hamlet-data/runs/domain-mismatch-PLAN_SHA256/plan.json
+# After a repeat: --round 1 --round 2 --model MODEL_ID
+```
+
+The immutable private analysis retains every new ham-error source for inspection.
+Its repeat assessment first rejects variants failing the development rule or
+showing no improvement. One complete additional paired pass is recommended for
+a potentially useful but small effect (at most two fewer ham errors, or tied ham
+errors with at most ten more detected spam), mixed evidence introducing new ham
+errors, or weak descriptive paired discordance evidence. These are pragmatic
+development/cost decisions, not statistical acceptance thresholds. Exact McNemar
+p-values are descriptive only: campaign dependence and multiple comparisons
+prevent treating them as release proof. No further automatic repeats are proposed.
 
 ## Deferred mail-host work
 

@@ -20,6 +20,7 @@
       <p class="eyebrow">YOUR REVIEW QUEUES</p>
       <nav id="queues" aria-label="Review queues"></nav>
       <button id="review-unsure" class="quiet" disabled>Review unsure</button>
+      <button id="find-similar" class="quiet" disabled>Find similar emails</button>
       <div class="sidebar-note">
         <strong>Your judgment comes first.</strong>
         <p>Folder labels and model votes stay hidden. Nothing here moves or deletes mail.</p>
@@ -35,11 +36,14 @@
       <progress id="progress" max="1" value="0" aria-label="Review progress"></progress>
       <div id="counts" class="counts"></div>
       <div id="status" role="status" aria-live="polite"></div>
+      <p id="review-hint" class="body-notice" hidden></p>
       <article id="message" hidden>
         <p class="eyebrow" id="message-number"></p>
         <h2 id="subject" dir="auto"></h2>
         <dl class="metadata">
           <dt>From</dt><dd id="sender" dir="auto"></dd>
+          <dt>To</dt><dd id="recipient" dir="auto"></dd>
+          <dt>Reply-To</dt><dd id="reply-to" dir="auto"></dd>
           <dt>Date</dt><dd id="date"></dd>
         </dl>
         <div class="actions">

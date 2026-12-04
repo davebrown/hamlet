@@ -82,6 +82,34 @@ class ReviewUITests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "integrity"):
             self.app.body(self.queue, 1)
 
+    def test_address_headers_use_verified_effective_original_without_opening_body(self):
+        raw = (b"From: Original <original@example.invalid>\r\n"
+               b"To: First <first@example.invalid>,\r\n"
+               b" Second <second@example.invalid>\r\n"
+               b"Reply-To: Replies <replies@example.invalid>,\r\n"
+               b" Other Replies <other-replies@example.invalid>\r\n"
+               b"Subject: Effective original\r\n\r\nPrivate original body")
+        digest = hashlib.sha256(raw).hexdigest()
+        path = self.root / "derived" / digest[:2] / (digest + ".eml")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(raw)
+        sample = {**self.samples[0], "effective_sha256": digest, "normalization_status": "unwrapped"}
+        queue = self.app.add_queue("To header", "disagreements", "a", [sample], {"test": "recipient"})
+        current = self.app.state(queue)["current"]
+        self.assertEqual(current["recipient"],
+                         "First <first@example.invalid>, Second <second@example.invalid>")
+        self.assertEqual(current["reply_to"],
+                         "Replies <replies@example.invalid>, Other Replies <other-replies@example.invalid>")
+        self.assertNotIn("body", current)
+        with self.app.connection() as db:
+            self.assertEqual(db.execute(
+                "SELECT body_opened FROM review_ui_items WHERE queue_id=?", (queue,)).fetchone()[0], 0)
+        self.assertEqual(self.app.state(self.queue)["current"]["recipient"], "(No To header)")
+        self.assertEqual(self.app.state(self.queue)["current"]["reply_to"], "")
+        path.write_bytes(b"tampered")
+        with self.assertRaisesRegex(ValueError, "integrity"):
+            self.app.state(queue)
+
     def test_stale_tabs_do_not_duplicate_reviews_or_undo_newer_work(self):
         self.app.decide(self.queue, 0, "ham")
         review_id = self.app.state(self.queue)["undo_review_id"]
@@ -215,6 +243,73 @@ class ReviewUITests(unittest.TestCase):
                 expected = self.samples[:1] if queue["kind"] == "disagreements" else self.samples[2:]
                 self.assertEqual(sources, {s["sha256"] for s in expected})
 
+    def test_neighbor_workflow_checks_seeds_before_independent_review_and_undo(self):
+        for i, label in enumerate(("spam", "ham", "spam", "ham", "ham")):
+            self.app.decide(self.queue, i, label)
+        store = Store(self.root)
+        try:
+            raw = (b"From: Sender <sender@example.invalid>\r\n"
+                   b"Subject: <script>synthetic 2</script>\r\n\r\n"
+                   b"A different body about the same specific campaign")
+            sha = store.add("a", "INBOX", "1", 50, "2026-11-27", raw)
+        finally:
+            store.close()
+        manifest = self.root / "runs" / "neighbor-split.json"
+        manifest.write_text(json.dumps({"records": self.samples + [{
+            "account": "a", "sha256": sha, "effective_sha256": sha,
+            "partition": "development", "normalization_status": "unchanged",
+        }]}))
+        self.app.split_manifest = manifest
+        checks, _ = self.app.find_similar(self.queue)
+        self.assertEqual(self.app.find_similar(self.queue)[0], checks)
+        state = self.app.state(checks)
+        selected = next(q for q in state["queues"] if q["id"] == checks)
+        self.assertEqual(selected["total"], 1)  # Corrected test mail is not a seed.
+        item = state["current"]
+        self.assertTrue(item["require_body"])
+        self.assertNotIn("label", item)
+        with self.assertRaisesRegex(ValueError, "body"):
+            self.app.decide(checks, 0, "spam", expected_review_id=item["expected_review_id"])
+        with self.assertRaisesRegex(ValueError, "Finish"):
+            self.app.find_similar(checks)
+        self.app.body(checks, 0)
+        self.app.decide(checks, 0, "spam", expected_review_id=item["expected_review_id"])
+        confirmed_review = self.app.state(checks)["undo_review_id"]
+        neighbors, notice = self.app.find_similar(checks)
+        self.assertIn("1 candidates", notice)
+        self.assertEqual(self.app.find_similar(checks)[0], neighbors)
+        state = ReviewApp(self.root).state(neighbors)
+        self.assertEqual(state["current"]["subject"], "<script>synthetic 2</script>")
+        self.assertNotIn("label", state["current"])
+        self.app.decide(neighbors, 0, "ham", "Similar does not mean spam")
+        state = self.app.state(neighbors)
+        self.assertIsNone(state["current"])
+        self.app.undo(neighbors, state["undo_review_id"])
+        self.assertIsNotNone(self.app.state(neighbors)["current"])
+        self.app.undo(checks, confirmed_review)
+        self.assertEqual(self.app.state(checks)["current"]["expected_review_id"],
+                         item["expected_review_id"])
+
+    def test_neighbor_seed_changes_elsewhere_are_not_silently_trusted(self):
+        for i in range(5):
+            self.app.decide(self.queue, i, "spam")
+        manifest = self.root / "runs" / "neighbor-split.json"
+        manifest.write_text(json.dumps({"records": self.samples}))
+        self.app.split_manifest = manifest
+        checks, _ = self.app.find_similar(self.queue)
+        while (item := self.app.state(checks)["current"]) is not None:
+            self.app.body(checks, item["position"])
+            self.app.decide(checks, item["position"], "ham",
+                            expected_review_id=item["expected_review_id"])
+        self.assertEqual(self.app.find_similar(checks)[0], checks)
+        store = Store(self.root)
+        try:
+            store.review("a", self.samples[2]["sha256"], "spam", "Changed elsewhere")
+        finally:
+            store.close()
+        with self.assertRaises(Conflict):
+            self.app.find_similar(checks)
+
     def test_schema_four_migration_backs_up_and_preserves_reviews(self):
         store = Store(self.root)
         store.review("a", self.samples[0]["sha256"], "ham")
@@ -264,6 +359,7 @@ class ReviewUITests(unittest.TestCase):
         self.assertNotIn("Private synthetic", html)
         token = re.search(r'name="hamlet-token" content="([^"]+)"', html)[1]
         auth = {"X-Hamlet-Token": token}
+        self.assertEqual(request("POST", "/api/find-similar", data="{}")[0], 403)
         self.assertEqual(request("GET", "/api/state")[0], 403)
         self.assertEqual(request("GET", "/api/state", {**auth, "Host": "attacker.invalid"})[0], 403)
         self.assertEqual(request("GET", "/api/state", {**auth, "Origin": "https://attacker.invalid"})[0], 403)
@@ -288,6 +384,7 @@ class ReviewUITests(unittest.TestCase):
         self.assertEqual(request("POST", "/api/decision", post, data)[0], 200)
         self.assertEqual(request("POST", "/api/decision", post, data)[0], 409)
         self.assertEqual(request("POST", "/api/review-unsure", post, "{}")[0], 400)
+        self.assertEqual(request("POST", "/api/find-similar", post, "{}")[0], 400)
         self.assertEqual(request("GET", "/../../corpus.sqlite", auth)[0], 404)
         status, headers, diagram = request("GET", "/pipeline.svg")
         self.assertEqual(status, 200)

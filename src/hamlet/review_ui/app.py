@@ -1,10 +1,17 @@
 import hashlib
 import json
 from contextlib import contextmanager
+from email import policy
+from email.parser import BytesHeaderParser
 from pathlib import Path
+import re
 import sqlite3
 
 from ..store import Store
+from ..acceptance import assert_not_reserved
+from ..label_neighbors import (
+    corrected_seeds, development_records, discover, file_hash, private_path, write_report,
+)
 from .viewer import MAX_BYTES, review_body
 
 
@@ -27,6 +34,7 @@ def _sha(value):
 class ReviewApp:
     def __init__(self, root):
         self.root = Path(root).expanduser().resolve()
+        self.split_manifest = None
         if not (self.root / "corpus.sqlite").is_file():
             raise ValueError("Existing private corpus.sqlite is required")
         with_store = Store(self.root)
@@ -85,6 +93,8 @@ class ReviewApp:
             db.execute("BEGIN IMMEDIATE")
             if db.execute("SELECT 1 FROM review_ui_queues WHERE id=?", (queue_id,)).fetchone():
                 return queue_id
+            samples = list(samples)
+            assert_not_reserved(self.root, samples)
             reviewed = {row[0] for row in db.execute(
                 "SELECT DISTINCT sha256 FROM active_reviews WHERE account=?", (account,))}
             known = {row[0] for row in db.execute(
@@ -95,9 +105,9 @@ class ReviewApp:
                 source, effective = sample["sha256"], sample["effective_sha256"]
                 if sample["account"] != account or source in seen:
                     continue
-                if kind == "unsure":
+                if kind in ("unsure", "seed-check"):
                     previous = self._latest(db, account, source)
-                    if (previous is None or previous["label"] != "unsure"
+                    if (previous is None or (kind == "unsure" and previous["label"] != "unsure")
                             or previous["id"] != parameters["review_ids"].get(source)):
                         continue
                 elif source in reviewed:
@@ -125,6 +135,71 @@ class ReviewApp:
                                (queue_id, i, row["sha256"], row["effective_sha256"],
                                 row["normalization_status"]) for i, row in enumerate(eligible)])
         return queue_id
+
+    def find_similar(self, queue_id):
+        if not _sha(queue_id):
+            raise ValueError("Invalid review queue")
+        state = self.state(queue_id)
+        selected = next(queue for queue in state["queues"] if queue["id"] == queue_id)
+        if selected["done"] != selected["total"]:
+            raise ValueError("Finish this queue before finding similar messages")
+        with self.connection() as db:
+            queue = db.execute("SELECT * FROM review_ui_queues WHERE id=?", (queue_id,)).fetchone()
+            items = [dict(row) for row in db.execute(
+                "SELECT * FROM review_ui_items WHERE queue_id=? ORDER BY position", (queue_id,))]
+            corrected = corrected_seeds(db, queue["account"], {row["sha256"] for row in items})
+            parameters = json.loads(queue["parameters"])
+            if queue["kind"] == "seed-check":
+                manifest = private_path(self.root, parameters["split_manifest"])
+                if file_hash(manifest) != parameters["split_manifest_sha256"]:
+                    raise Conflict("The frozen split changed; start a new seed check.")
+                for item in items:
+                    latest = self._latest(db, queue["account"], item["sha256"])
+                    if (latest is None or not db.execute(
+                            "SELECT 1 FROM review_ui_decisions WHERE queue_id=? AND review_id=?",
+                            (queue_id, latest["id"])).fetchone()):
+                        raise Conflict("A starting message changed elsewhere; start a new seed check.")
+            else:
+                if self.split_manifest is None:
+                    raise ValueError("Prepare a frozen development split before finding neighbors")
+                manifest = self.split_manifest
+        if not corrected:
+            return queue_id, "No eligible label corrections remain in this queue."
+        if queue["kind"] != "seed-check":
+            digest = file_hash(manifest)
+            samples = [row for row in development_records(self.root, manifest, queue["account"])
+                       if row["sha256"] in corrected]
+            if file_hash(manifest) != digest:
+                raise Conflict("The frozen split changed; refresh before continuing.")
+            if not samples:
+                return queue_id, "No corrected development messages; reserved test mail stays excluded."
+            review_ids = {row["sha256"]: corrected[row["sha256"]]["id"] for row in samples}
+            new_queue = self.add_queue("Double-check starting emails", "seed-check", queue["account"],
+                                       samples, {"review_ids": review_ids,
+                                                 "split_manifest": str(manifest),
+                                                 "split_manifest_sha256": digest})
+            return new_queue, "Open each body and double-check these starting emails before finding neighbors."
+        report = discover(self.root, manifest, queue["account"], corrected)
+        path = write_report(self.root, report)
+        # Pin the discovery to the human decisions checked above, including reverted corrections.
+        with self.connection() as db:
+            for item in items:
+                latest = self._latest(db, queue["account"], item["sha256"])
+                if (latest is None or not db.execute(
+                        "SELECT 1 FROM review_ui_decisions WHERE queue_id=? AND review_id=?",
+                        (queue_id, latest["id"])).fetchone()):
+                    raise Conflict("A starting message changed during discovery; refresh.")
+            for source, review_id in report["parameters"]["seed_reviews"].items():
+                if self._latest(db, queue["account"], source)["id"] != review_id:
+                    raise Conflict("A starting message changed during discovery; refresh.")
+        new_queue = self.add_queue("Similar emails - independent review", "neighbors", queue["account"],
+                                   report["records"], {"report": str(path),
+                                                       "report_sha256": file_hash(path),
+                                                       "seed_queue": queue_id})
+        weak = report["tiers"].get("exploratory", 0)
+        return new_queue, (f'{report["selected_count"]} candidates queued for independent review; '
+                           f'{weak} weaker sender/subject-only matches saved in the private report counts. '
+                           "Similarity is not proof of an incorrect label.")
 
     def review_unsure(self, queue_id):
         if not _sha(queue_id):
@@ -178,6 +253,7 @@ class ReviewApp:
                 raise ValueError("Supply --benchmark with one existing benchmark manifest")
             benchmark = candidates[0]
         manifest = _read_json(benchmark, self.root)
+        self.split_manifest = private_path(self.root, manifest["split_manifest_path"])
         manifest_hash = hashlib.sha256(Path(benchmark).expanduser().resolve().read_bytes()).hexdigest()
         samples = manifest["records"]
         misses = set()
@@ -245,10 +321,10 @@ class ReviewApp:
                     WHERE i.queue_id=? ORDER BY i.position
                 """, (queue["account"], queue["id"]))]
                 baseline = (json.loads(queue["parameters"])["review_ids"]
-                            if queue["kind"] == "unsure" else {})
+                            if queue["kind"] in ("unsure", "seed-check") else {})
                 for row in items:
                     row["pending"] = (row["review_id"] is None
-                                      or (queue["kind"] == "unsure"
+                                      or (queue["kind"] in ("unsure", "seed-check")
                                           and row["review_id"] == baseline[row["sha256"]]))
                     if row["label"] == "unsure":
                         unsure_sources.add((queue["account"], row["sha256"]))
@@ -284,27 +360,44 @@ class ReviewApp:
                     metadata = dict(db.execute(
                         "SELECT subject,sender,header_date FROM messages WHERE sha256=?",
                         (item["sha256"],)).fetchone())
+                headers = BytesHeaderParser(policy=policy.default).parsebytes(
+                    re.split(rb"\r?\n\r?\n", self._message_bytes(item), maxsplit=1)[0] + b"\n\n")
+                address_headers = {}
+                for field, name in (("recipient", "To"), ("reply_to", "Reply-To")):
+                    try:
+                        value = ", ".join(" ".join(str(value).split())
+                                          for value in headers.get_all(name, []))
+                    except (LookupError, ValueError, TypeError):
+                        value = f"(Unreadable {name} header)"
+                    if len(value) > 16384:
+                        value = value[:16384] + " [truncated]"
+                    address_headers[field] = value or ("" if name == "Reply-To" else f"(No {name} header)")
                 current = {"position": item["position"],
                            "expected_review_id": next_item["review_id"],
+                           "require_body": queue["kind"] == "seed-check",
                            "subject": metadata.get("subject") or "(No subject)",
                            "sender": metadata.get("sender") or "(No sender)",
+                           **address_headers,
                            "date": metadata.get("header_date") or "(No date)"}
             return {"queues": queues, "selected": queue["id"], "current": current,
                     "unsure_count": sum(account == queue["account"] for account, _ in unsure_sources),
                     "undo_review_id": undo[0] if undo else None}
 
+    def _message_bytes(self, item):
+        digest = item["effective_sha256"]
+        folder = "messages" if digest == item["sha256"] else "derived"
+        path = (self.root / folder / digest[:2] / f"{digest}.eml").resolve()
+        if not path.is_relative_to(self.root) or path.stat().st_size > MAX_BYTES:
+            raise ValueError("Message is outside viewer safety limits")
+        raw = path.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != digest:
+            raise ValueError("Message integrity check failed")
+        return raw
+
     def body(self, queue_id, position):
         with self.connection() as db:
             item = self._item(db, queue_id, position)
-            digest = item["effective_sha256"]
-            folder = "messages" if digest == item["sha256"] else "derived"
-            path = (self.root / folder / digest[:2] / f"{digest}.eml").resolve()
-            if not path.is_relative_to(self.root) or path.stat().st_size > MAX_BYTES:
-                raise ValueError("Message is outside viewer safety limits")
-            raw = path.read_bytes()
-            if hashlib.sha256(raw).hexdigest() != digest:
-                raise ValueError("Message integrity check failed")
-            result = review_body(raw)
+            result = review_body(self._message_bytes(item))
             db.execute("UPDATE review_ui_items SET body_opened=1 WHERE queue_id=? AND position=?",
                        (queue_id, position))
             return result
@@ -322,9 +415,12 @@ class ReviewApp:
                 raise Conflict("This message was reviewed elsewhere; refresh before continuing.")
             if previous is not None:
                 baseline = json.loads(item["parameters"]).get("review_ids", {})
-                if (item["kind"] != "unsure" or previous["label"] != "unsure"
+                if (item["kind"] not in ("unsure", "seed-check")
+                        or (item["kind"] == "unsure" and previous["label"] != "unsure")
                         or previous["id"] != baseline.get(item["sha256"])):
-                    raise Conflict("Only pending unsure reviews can be superseded here.")
+                    raise Conflict("Only pinned, pending re-reviews can be superseded here.")
+            if item["kind"] == "seed-check" and not item["body_opened"]:
+                raise ValueError("Open the body before double-checking a starting email")
             provenance = {"source": "local-review-ui", "queue_id": queue_id,
                           "body_opened": bool(item["body_opened"]), "note": note}
             if previous is not None:

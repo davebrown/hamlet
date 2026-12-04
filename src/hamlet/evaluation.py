@@ -14,6 +14,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 from .diagnostics import event, failure_fields
 from .config import read_environment
 from .store import private_directory
+from .acceptance import assert_not_reserved
 
 
 def local_json(base_url, path, payload=None, timeout=180):
@@ -149,11 +150,12 @@ def evaluate(manifest_path, data_root, *, model="llama3:latest",
     content = manifest_path.read_bytes()
     manifest = json.loads(content)
     samples = manifest["records"]
+    data_root = Path(data_root).expanduser().resolve()
+    assert_not_reserved(data_root, samples)
     counts = Counter(row["label"] for row in samples)
     if counts != Counter({"ham": per_label, "spam": per_label}):
         raise ValueError("Benchmark requires the requested number of each label")
     identities = set()
-    data_root = Path(data_root).expanduser().resolve()
     for row in samples:
         if row.get("partition") != "test":
             raise ValueError("Benchmark input must be from the provisional test partition")

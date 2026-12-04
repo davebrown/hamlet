@@ -18,6 +18,7 @@ from .config import read_environment
 from .evaluation import upper_binomial
 from .providers import MODEL_SPECS, ProviderError, classify
 from .store import private_directory
+from .acceptance import assert_not_reserved
 
 
 TOTAL = 2000
@@ -79,6 +80,7 @@ def _lock(path):
 def _validate_manifest(manifest_path, root):
     content = Path(manifest_path).expanduser().resolve().read_bytes()
     samples = json.loads(content)["records"]
+    assert_not_reserved(root, samples)
     if Counter(row["label"] for row in samples) != Counter(ham=1000, spam=1000):
         raise ValueError("Hosted benchmark requires exactly 1000 ham and 1000 spam")
     identities = set()

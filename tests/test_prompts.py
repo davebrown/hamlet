@@ -8,6 +8,21 @@ from hamlet.spamassassin_metadata import strip_spamassassin_headers
 
 
 class PromptTests(unittest.TestCase):
+    def test_reply_to_is_opt_in_bounded_and_never_introduces_filter_metadata(self):
+        raw = (b"From: Brand <brand@example.invalid>\r\nTo: reader@example.invalid\r\n"
+               b"Reply-To: Replies <reply@partner.invalid>\r\n"
+               b"Subject: An offer\r\nX-Spam-Status: SECRET_FILTER\r\n\r\n" + b"x" * 8000)
+        legacy = json.loads(render_email(raw, 4000))
+        experimental = render_email(raw, 4000, include_reply_to=True)
+        self.assertNotIn("Reply-To", legacy["headers"])
+        self.assertEqual(json.loads(experimental)["headers"]["Reply-To"],
+                         "Replies <reply@partner.invalid>")
+        self.assertLessEqual(len(experimental), 4000)
+        self.assertNotIn("SECRET_", experimental)
+        self.assertEqual(render_email(raw, 4000), render_email(raw, 4000, include_reply_to=False))
+        with self.assertRaises(ValueError):
+            render_email(raw, 4000, include_reply_to="yes")
+
     def test_verdicts_and_corpus_labels_are_not_rendered(self):
         raw = (
             b"From: Sender <sender@example.invalid>\r\n"

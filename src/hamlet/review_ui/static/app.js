@@ -24,8 +24,13 @@ function buttons() {
   for (const id of ["ham", "spam", "unsure", "toggle-body"]) {
     $(id).disabled = busy || locked || !state?.current;
   }
+  if (state?.current?.require_body && !bodyLoaded) {
+    for (const id of ["ham", "spam", "unsure"]) $(id).disabled = true;
+  }
   $("undo").disabled = busy || locked || !state?.undo_review_id;
   $("review-unsure").disabled = busy || locked || !state?.unsure_count;
+  const queue = state?.queues.find((entry) => entry.id === state.selected);
+  $("find-similar").disabled = busy || locked || !queue?.total || queue.done !== queue.total;
   for (const button of $("queues").querySelectorAll("button")) button.disabled = busy || locked;
 }
 
@@ -43,6 +48,12 @@ function render(next) {
   $("note-details").open = false;
   const queue = state.queues.find((entry) => entry.id === state.selected);
   $("queue-title").textContent = queue.name;
+  $("find-similar").textContent = queue.kind === "seed-check" ?
+    "Find neighbors of checked emails" : "Find similar emails";
+  $("review-hint").hidden = !["seed-check", "neighbors"].includes(queue.kind);
+  $("review-hint").textContent = queue.kind === "seed-check" ?
+    "Double-check these starting emails. Open each body before labeling. Your new decision supersedes the earlier one; history is preserved." :
+    "These emails resemble manually corrected messages. Judge each independently; similarity is not proof. Prior labels and matching examples stay hidden.";
   $("progress-text").textContent = `${queue.done} of ${queue.total} reviewed`;
   $("remaining").textContent = `${queue.total - queue.done} remaining`;
   $("progress").max = queue.total || 1;
@@ -69,6 +80,8 @@ function render(next) {
     $("message-number").textContent = `MESSAGE ${state.current.position + 1} / ${queue.total}`;
     $("subject").textContent = state.current.subject;
     $("sender").textContent = state.current.sender;
+    $("recipient").textContent = state.current.recipient || "(No To header)";
+    $("reply-to").textContent = state.current.reply_to || "";
     $("date").textContent = state.current.date;
   }
   buttons();
@@ -82,7 +95,7 @@ async function perform(action, message = "", mutation = false) {
   $("status").classList.remove("error");
   try {
     await action();
-    $("status").textContent = message;
+    if (message) $("status").textContent = message;
   } catch (error) {
     $("status").textContent = error.message;
     $("status").classList.add("error");
@@ -106,7 +119,7 @@ function load(queueId) {
 }
 
 function decide(label) {
-  if (!state?.current) return;
+  if (!state?.current || (state.current.require_body && !bodyLoaded)) return;
   const item = state.current;
   perform(async () => {
     render(await request("/api/decision", {
@@ -145,6 +158,13 @@ for (const label of ["ham", "spam", "unsure"]) $(label).addEventListener("click"
 $("undo").addEventListener("click", undo);
 $("review-unsure").addEventListener("click", () => perform(async () => {
   render(await request("/api/review-unsure", {queue_id: state.selected}));
+  try { localStorage.setItem("hamlet-review-queue", state.selected); } catch { /* Optional preference. */ }
+}, "", true));
+$("find-similar").addEventListener("click", () => perform(async () => {
+  $("status").textContent = "Preparing the next review step. Discovery can take a little while...";
+  const next = await request("/api/find-similar", {queue_id: state.selected});
+  render(next);
+  $("status").textContent = next.notice;
   try { localStorage.setItem("hamlet-review-queue", state.selected); } catch { /* Optional preference. */ }
 }, "", true));
 $("toggle-body").addEventListener("click", toggleBody);

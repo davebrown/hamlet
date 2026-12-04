@@ -11,6 +11,7 @@ from .grouping import MAX_RAW_BYTES, VisibleHTML
 
 PROMPT_VERSION = "spam-v1"
 EXTRACTION_VERSION = "email-text-v2"
+REPLY_TO_INPUT_VERSION = "email-input-reply-to-v1"
 SPAM_SYSTEM_PROMPT = """Classify the email as ham or spam.
 Ham: personal correspondence, legitimate transactional messages (receipts,
 account notices, requested services), and expected or subscribed newsletters.
@@ -100,23 +101,27 @@ def _body(message, limit):
     return html_text if html_text.strip() else plain_text
 
 
-def render_email(raw: bytes, max_chars: int = 12000) -> str:
+def render_email(raw: bytes, max_chars: int = 12000, *, include_reply_to=False) -> str:
     """Render the caller's effective original as untrusted JSON email data.
 
-    Only From/To/Subject/Date and inline text are retained: filter verdicts,
+    Only From/To/Subject/Date and inline text are retained by default. Reply-To
+    is opt-in for controlled experiments. Filter verdicts,
     transport metadata, folder names, corpus labels, and attachments are not
     supplied. This is data isolation, not a guarantee of injection resistance or
     classification quality. Input bytes and output characters are bounded.
     """
     if not isinstance(max_chars, int) or isinstance(max_chars, bool) or max_chars < 0:
         raise ValueError("max_chars must be a nonnegative integer")
+    if not isinstance(include_reply_to, bool):
+        raise ValueError("include_reply_to must be boolean")
     limit = min(max_chars, _MAX_TEXT_CHARS)
     if limit < 2:
         return ""
     headers, body = {}, ""
     try:
         message = BytesParser(policy=policy.default).parsebytes(raw[:MAX_RAW_BYTES])
-        for name in _HEADERS:
+        names = _HEADERS[:2] + ("Reply-To",) + _HEADERS[2:] if include_reply_to else _HEADERS
+        for name in names:
             try:
                 value = message.get(name)
                 if value is not None:

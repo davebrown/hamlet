@@ -109,12 +109,15 @@ def create_server(app, port=8765):
                 data = json.loads(self.rfile.read(length))
                 if not isinstance(data, dict):
                     raise ValueError("Invalid request")
+                notice = ""
                 if self.path == "/api/decision":
                     queue_id, position = self.item_arguments(data)
                     app.decide(queue_id, position, data.get("label"), data.get("note", ""),
                                expected_review_id=data.get("expected_review_id"))
                 elif self.path == "/api/review-unsure":
                     queue_id = app.review_unsure(data.get("queue_id"))
+                elif self.path == "/api/find-similar":
+                    queue_id, notice = app.find_similar(data.get("queue_id"))
                 elif self.path == "/api/undo":
                     queue_id, review_id = data.get("queue_id"), data.get("review_id")
                     if not isinstance(queue_id, str) or type(review_id) is not int:
@@ -123,7 +126,7 @@ def create_server(app, port=8765):
                 else:
                     self.reply(404, {"error": "Not found."})
                     return
-                self.reply(200, app.state(queue_id))
+                self.reply(200, {**app.state(queue_id), "notice": notice})
             except Conflict:
                 self.reply(409, {"error": "Review changed in another tab. Refresh before continuing."})
             except (ValueError, KeyError, TypeError):

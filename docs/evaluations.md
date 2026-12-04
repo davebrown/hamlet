@@ -244,3 +244,247 @@ and subject tags are intentionally not blindly deleted; regression tests make
 that limitation explicit. Most benchmark labels also remain SpamAssassin-derived,
 which is a separate label-quality concern, not model-input leakage. These findings
 do not upgrade the benchmarks into release-safety evidence.
+
+## Label-quality checkpoint and second random audit - 2026-11-28 UTC
+
+This is a human-label QA checkpoint, **not a new model evaluation or rescore**.
+The new immutable snapshot contains **1,251 resolved messages: 649 ham and
+602 spam**, with no unsure labels. Its SHA-256 is
+`fc4c3d66a1012c86d7e70a9fe3b9b04c7826746b5aa3efd032bfd676b077de99`.
+Private artifacts are under `~/hamlet-data/runs/label-audits/<snapshot-sha256>/`:
+`labels.json` retains the latest active labels, complete prior review history and
+retractions; `qa-summary.json` records aggregate findings and provenance;
+`next-audit-queue.json` pins the next queue's ordered source/effective identities.
+Earlier snapshots and their published results remain unchanged.
+
+Double-checking the 16 starting examples and resolving one subsequent consistency
+check revised **eight earlier human labels**: six spam-to-ham and two ham-to-spam.
+These are changes to previous human decisions, not the folder-label correction
+directions below. The 16 examples were already part of the original random
+1,000-message audit; rechecking them does not add unique reviewed messages.
+
+| Reviewed set | Messages | Folder ham, reviewed spam | Folder spam, reviewed ham | Agreed with folder label | Unsure |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original random development audit, updated human labels | 1,000 | 4 | 4 | 992 | 0 |
+| Targeted similar-message review | 125 | 1 | 48 | 76 | 0 |
+
+Thus the original random audit now has **8/1,000 confirmed folder-label errors
+(0.8%)**, rather than the 16 initially indicated by the first-pass human reviews.
+Targeted neighbor review found **49 additional folder-label errors**. Its error
+fraction is deliberately enriched and must not be used as a population estimate.
+Sender, template similarity and newsletter/consent context do not automatically
+determine labels; every final label was a human decision.
+
+The 141 unique messages in the starting-example/neighbor workflow have **zero
+overlap with the frozen 2,000-message benchmark**. Its 126 audited labels are
+unchanged from the previously published label snapshot; the remaining 1,874 are
+still provisional. Consequently all published model scores remain unchanged.
+No inference or paid reruns were performed; additional API fees are **$0.00**.
+No archived emails or recorded IMAP folder observations were changed.
+
+**Next random queue:** `Random development audit 2`, seeded with `audit-pilot-2`,
+contains 1,000 messages sampled without replacement from **95,837 remaining
+unreviewed development sources** in the same frozen split. All previously
+reviewed sources, including retracted review history, were excluded. The saved
+order, absence of prior-review overlap, development-only membership and all
+1,000 effective archive hashes were verified; the queue began at 0/1,000 reviewed.
+Previous queue contents, reviews and retractions were preserved.
+
+This is a fresh, source-disjoint audit of the **remaining unreviewed development
+population**, not a new held-out release test or a campaign-independent sample.
+Related messages can still occur across audit batches. Keep this queue's random
+findings separate from targeted neighbor results and do not simply pool them into
+an unqualified whole-corpus error estimate.
+
+## Completed label audits and blind reservation - 2026-11-29 UTC
+
+The second 1,000-message random development audit and its 27 starting-example
+double-checks are complete. Seven first-pass human decisions were revised.
+Final audit labels are **539 ham / 461 spam**: 532 folder-ham agreements,
+448 folder-spam agreements, **13 folder-ham messages corrected to spam and
+seven folder-spam messages corrected to ham**. The resulting 20/1,000 (2.0%)
+folder-error fraction describes this remaining-population batch, not the targeted
+neighbor set or an independent pooled estimate for the whole corpus.
+
+The new immutable human-label snapshot contains **2,251 unique resolved messages:
+1,188 ham / 1,063 spam**, with no unsure labels. Its SHA-256 is
+`9360a66441c3b77518d224c71a295b81105e5e680dabddd3afde52c2b23a39fa`.
+Private `labels.json` and `qa-summary.json` are under
+`~/hamlet-data/runs/label-audits/<snapshot-sha256>/`. All prior decisions,
+retractions and snapshots are retained. The frozen benchmark's 126 human labels
+are unchanged, so **all published model scores remain unchanged**.
+
+Before further tuning, an administrative reservation excluded all known
+reviewed/queued/evaluated sources and their frozen components, effective hashes
+and content identities from the existing test partition. **17,071 untouched test
+sources in 15,263 components** remain reserved. Their folder labels are provisional:
+11,092 ham / 5,979 spam, **not human-verified acceptance labels**. No reserved email
+headers, bodies or attachments were opened. The reservation SHA-256 is
+`62893de33496ef7f1b8148199d1d3382717d1c8b861f23de7f38aeb0f7796b96`;
+its immutable manifest lives under `runs/acceptance-<sha256>/`, activated by the
+private root registry `acceptance-reservation.json`.
+
+Ordinary review-queue creation, neighbor discovery and local/hosted evaluations
+now reject this pool and known identity/family aliases before opening mail.
+This is a reserved candidate pool, not release evidence: representative final
+sampling, blinded labels, critical-mail cases and a locked run protocol remain
+necessary. Frozen families are heuristic, not proof of semantic independence.
+No further general development-labeling queue was created.
+
+## Prepared company/domain mismatch A/B - 2026-11-29 UTC
+
+[Issue #7](https://github.com/davebrown/hamlet/issues/7) is **prepared, not run**.
+The immutable plan SHA-256 is
+`ac63f24f1c36048a94075bc64a7c790e65002f688e001a4ecd9b8c3463aa4425`,
+under private `runs/domain-mismatch-<sha256>/`, with shared `inputs.jsonl`.
+An earlier preparation artifact is retained rather than overwritten.
+
+The set contains **2,125 reviewed development messages: 1,114 ham / 1,011 spam**.
+The 126 reviewed benchmark/test messages are excluded:
+
+| Development cohort | Ham | Spam | Total |
+| --- | ---: | ---: | ---: |
+| Random audit 1, final labels | 527 | 473 | 1,000 |
+| Random audit 2, final labels | 539 | 461 | 1,000 |
+| Targeted neighbors | 48 | 77 | 125 |
+
+Both arms share exact ordered Reply-To-inclusive `email-text-v2` inputs with a
+4,000-character budget. Only the extra company/From/Reply-To mismatch system
+instruction differs. The instruction explicitly accounts for legitimate mailing
+providers and reply-handling domains; mismatch alone or absent Reply-To does not
+establish spam. No gold labels or corpus provenance enter model messages.
+Historical default inputs retain their original fingerprint
+`8b556670f1706d8b6c5f01a143d7e967bd22b6e44ddc0713513223e9b2cd8464`;
+the 27 tracked historical evaluation-provenance files are unchanged.
+
+The plan freezes inputs, labels, prompts, implementation identities and acceptance
+exclusions. Execution would require **4,250 requests per model**, a model/cost
+decision first, fixed decoding/retry settings and alternating first-arm order.
+The primary comparison is ham false positives and newly introduced ham errors;
+secondary reporting covers spam recall, invalids/failures, paired changes,
+latency, usage and fees. Random cohorts and enriched neighbors must be reported
+separately. The development advance rule requires no net increase in ham false
+positives or invalids and at least 95% recall; it is not a release-safety test.
+
+**No new inference occurred; additional API fees: $0.00.** There is no measured
+lift yet. Historical comparisons cannot isolate the new instruction because
+Reply-To rendering itself differs; only the paired new arms do so. No mail was
+moved, no labels were propagated, and no new split was created.
+
+## Authorized paired execution started - 2026-11-29 UTC
+
+The user authorized the prepared baseline/mismatch comparison for
+`gpt-6.1-terra` and `gpt-6.2-sol`, including assessing whether repeat runs are
+needed. The first pass has **8,500 planned requests**, with both models and arms
+using the same 2,125 reviewed development messages. The blind acceptance pool
+remains excluded.
+
+Before any calls, the no-network planning estimate was **$3.71 Terra + $7.41 Sol
+= $11.12 total**, based on UTF-8 bytes / 4 input tokens, the prior nine-token
+output average and frozen standard prices, with no cache credits. This is not a
+quote or upper bound. A **$30 first-pass safety ceiling** is enforced before
+requests; actual usage and any uncertain charges are journaled separately.
+Execution is sequential with one outstanding request, alternating which arm
+runs first per message. Original benchmark runs/results are not overwritten.
+
+**Initial status: running; final results are recorded below.** Review ham errors, recall and
+failures before choosing a variant. Repeat only to investigate a small,
+potentially useful effect; preserve complete first-pass results and report
+stability separately rather than treating repeats as additional independent mail.
+
+### Terra completed; Sol DNS recovery
+
+Terra completed all 4,250 requests with complete reported usage, no failed
+attempts and no invalid outputs. Known estimated fees were **$3.811601**.
+Both arms had **2/1,114 ham false positives (0.1795%)**, on the same messages:
+the instruction introduced no new ham false positives and fixed none.
+Baseline detected **983/1,011 spam (97.2305%)**; the variant detected
+**967/1,011 (95.6479%)**. Of 18 changed predictions, one spam miss was corrected
+and 17 new spam misses were introduced. This is no improvement; retain the
+baseline for Terra and do not spend on a confirmation repeat.
+The development rule's recall floor is not itself evidence that a variant helps.
+
+Terra's journals, confusion matrices and costs were independently reconstructed
+in a private immutable paired analysis. These are development diagnostics, not
+blind release evidence or scores directly comparable to the old benchmark.
+
+Sol paused after **1,493/4,250** completed requests following a DNS lookup
+failure. At that point total known fees were **$6.466193**, plus one failed
+attempt with unknown billing. After DNS resolution recovered, the user explicitly
+approved retrying that one uncertain request. Recovery retains the same Sol run,
+frozen parameters, every completed prediction and the original possibly billed
+attempt; a separate recovery record archives the authorization and prior report.
+Checksums were saved for **5,746** pre-recovery artifacts. No completed prediction
+is reissued, and the unknown attempt is not silently assigned zero cost.
+
+### Completed paired results - 2026-11-29 UTC
+
+**Recommendation: retain the baseline prompt for both models.** All **8,500**
+planned classifications completed, with zero invalid outputs. Neither added
+instruction arm improved ham false-positive counts, and both missed more spam.
+There is no apparent beneficial effect to confirm, so no additional paid repeat
+is warranted under the declared repeat policy. This does not prove that every
+possible domain-mismatch instruction is ineffective.
+
+Each arm used the same **1,114 human-labeled ham / 1,011 spam**, including the
+enriched targeted-neighbor cohort:
+
+| Model / arm | Ham FP | Ham FPR | Spam detected | Spam recall | Invalid |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Terra baseline | 2 | 0.1795% | 983/1,011 | 97.2305% | 0 |
+| Terra mismatch | 2 | 0.1795% | 967/1,011 | 95.6479% | 0 |
+| Sol baseline | 2 | 0.1795% | 997/1,011 | 98.6152% | 0 |
+| Sol mismatch | 2 | 0.1795% | 995/1,011 | 98.4174% | 0 |
+
+Terra changed 18 predictions: one spam miss corrected and 17 introduced; its
+two ham errors were unchanged. Sol changed four: one ham false positive fixed,
+one new ham false positive, and two additional spam misses. The newly introduced
+ham error was privately inspected against its frozen human label: a promotional
+message using a different sender domain, not sufficient grounds to overturn the
+human decision. No label was changed. The error illustrates legitimate-mail risk,
+but model reasoning was not collected, so the precise cause is not established.
+
+Report the cohorts separately rather than interpreting the mixed total as a
+population estimate. Entries below show **ham FP / ham count; spam TP / spam count**:
+
+| Cohort | Terra baseline | Terra mismatch | Sol baseline | Sol mismatch |
+| --- | --- | --- | --- | --- |
+| Random audit 1 | 1/527; 463/473 | 1/527; 454/473 | 1/527; 465/473 | 0/527; 464/473 |
+| Random audit 2 | 1/539; 443/461 | 1/539; 436/461 | 1/539; 455/461 | 2/539; 454/461 |
+| Targeted neighbors | 0/48; 77/77 | 0/48; 77/77 | 0/48; 77/77 | 0/48; 77/77 |
+
+Terra's mismatch arm fell below the 95% recall floor in random audit 2 alone
+(436/461, 94.5770%), despite clearing it in the mixed full-set summary.
+Sol's two-spam difference is small and may reflect run-to-run variability; it is
+not evidence of a reliable harmful effect. However, neither model shows a useful
+benefit that would justify adopting the instruction or spending on confirmation.
+
+Known estimated fees were **$3.811601 Terra + $7.623202 Sol = $11.434803**,
+plus the single DNS attempt with unknown billing. All 8,500 completed responses
+had complete billing counters: **7,240,702 input / 76,500 output tokens**, with
+zero cache reads/writes or reported reasoning tokens in those completed responses.
+Sol's aggregate billing remains explicitly incomplete because of the unknown
+attempt; zero invalid labels must not be confused with zero operational failures.
+Active elapsed time was about 149 minutes across both models, excluding the gap
+between Sol invocations.
+
+Original run IDs:
+
+- Terra: `760ebc976c6b89ef8559f6c161983969da2fe8a7be7d29fcb0e7d6ae41eec5ba`
+- Sol: `ebae5b721f14dfb198f20aed6c2d51e13903d8e3a8c466c4ec89a55a4aaaf177`
+
+The immutable combined analysis is
+`analysis-814b19ec1c34c23b4a2ac8878f75729971ca31d16973b51218343a4da6eb5aac.json`
+under the private prepared-experiment directory. Journal identities, every
+confusion matrix, cohorts and usage-based costs were independently reconstructed.
+All **5,746** pre-recovery checksummed artifacts, the **27** historical evaluation
+provenance files, human-review history/retractions and the acceptance reservation
+remain unchanged. The implemented runner/recovery/analysis checks pass the full
+**169-test** suite.
+
+**Not release qualification:** these are reviewed development messages, known
+families can remain dependent, and targeted selection is enriched. The descriptive
+one-sided 95% ham-FPR upper bound for 2/1,114 is **0.5641%**, above the <=0.1%
+release requirement even before those limitations. The baseline is the better
+development choice, not a certified classifier. The reserved acceptance pool
+was not opened or evaluated; historical benchmark scores remain unchanged.
