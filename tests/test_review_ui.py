@@ -421,6 +421,36 @@ class ReviewBodyTests(unittest.TestCase):
         self.assertIn("HTML viewer", body["alternative"])
         self.assertTrue(body["warnings"])
 
+    def test_plain_body_does_not_hide_html_link_destinations(self):
+        raw = (
+            b"Content-Type: multipart/alternative; boundary=example\r\n\r\n"
+            b"--example\r\nContent-Type: text/plain\r\n\r\n"
+            b"Your account notice. Check in online.\r\n"
+            b"--example\r\nContent-Type: text/html\r\n\r\n"
+            b"<a href='https://trusted.invalid@elsewhere.invalid/ticket?private=token'>"
+            b"trusted.invalid</a><a href='https://elsewhere.invalid/other'>Other</a>"
+            b"<a href='javascript:alert(1)'>No</a>\r\n--example--\r\n"
+        )
+        body = review_body(raw)
+        self.assertIn("account notice", body["text"])
+        self.assertEqual(body["link_hosts"], ["elsewhere.invalid"])
+        self.assertNotIn("private", " ".join(body["link_hosts"]))
+
+    def test_link_host_list_is_bounded_and_html_mode_placeholder_is_recognized(self):
+        links = "".join(f"<a href='https://host{i}.invalid/path'>Read</a>" for i in range(40))
+        raw = (
+            "Content-Type: multipart/alternative; boundary=example\r\n\r\n"
+            "--example\r\nContent-Type: text/plain\r\n\r\n"
+            "This email must be viewed in HTML mode.\r\n"
+            "--example\r\nContent-Type: text/html\r\n\r\n"
+            "<p>Actual message</p>" + links + "\r\n--example--\r\n"
+        ).encode()
+        body = review_body(raw)
+        self.assertIn("Actual message", body["text"])
+        self.assertIn("HTML mode", body["alternative"])
+        self.assertEqual(len(body["link_hosts"]), 32)
+        self.assertTrue(any("32" in warning for warning in body["warnings"]))
+
     def test_attachments_are_not_displayed(self):
         raw = (
             b"Content-Type: multipart/mixed; boundary=example\r\n\r\n"

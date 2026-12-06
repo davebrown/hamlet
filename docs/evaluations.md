@@ -488,3 +488,116 @@ one-sided 95% ham-FPR upper bound for 2/1,114 is **0.5641%**, above the <=0.1%
 release requirement even before those limitations. The baseline is the better
 development choice, not a certified classifier. The reserved acceptance pool
 was not opened or evaluated; historical benchmark scores remain unchanged.
+
+## Baseline error inspection and readiness - 2026-12-04 UTC
+
+The three unique baseline ham-error sources and all fourteen Sol baseline spam
+misses were inspected privately. Each effective archive hash, reproduced frozen
+4,000-character input and latest human review matched the completed experiment.
+No labels were changed. Private immutable inspection and readiness artifacts
+are under `runs/development-errors-<sha256>/`; no message content belongs here.
+
+The shared ham error has strong phishing indicators, including HTML-only link
+destinations absent from the model's preferred plain-text body. It had been
+human-labeled ham twice. This warrants recipient-context adjudication, not an
+automatic correction based on model agreement. The other two ham errors concern
+consent-dependent promotion and a payment notification; one prior review did not
+open the body. Neither authenticity nor subscription consent can be established
+from the model votes. Three pinned, body-required development context checks
+were prepared with prior labels and predictions hidden.
+
+The fourteen Sol spam misses were grouped descriptively:
+
+| Inspection category | Messages |
+| --- | ---: |
+| Marketing/newsletter/survey consent or recipient context | 8 |
+| Excluded attachments | 2 |
+| Excluded inline image | 1 |
+| Sparse visible text | 2 |
+| Unrecognized HTML-mode placeholder hiding useful HTML | 1 |
+
+These are inspection categories, not new labels or verified threat diagnoses.
+Two spam inputs had truncated bodies. One ham input lost only a final policy
+footer, not substantive context. Increasing the text budget alone would not
+resolve most errors. Attachments and images were not opened, and no URLs or
+remote content were fetched. The existing HTML extractor retains hrefs when
+HTML is selected; the issue is plain-text preference and incomplete placeholder
+recognition, not wholesale removal of links from HTML.
+
+An offline agreement-policy comparison reused the saved baseline predictions:
+
+| Development policy | Ham FP / 1,114 | Spam TP / 1,011 | Spam recall | Descriptive 95% upper ham FPR |
+| --- | ---: | ---: | ---: | ---: |
+| Terra baseline | 2 | 983 | 97.2305% | 0.5641% |
+| Sol baseline | 2 | 997 | 98.6152% | 0.5641% |
+| Spam only when both say spam | 1 | 983 | 97.2305% | 0.4251% |
+
+Agreement gives up fourteen Sol spam detections while retaining the unresolved
+shared apparent ham error. It is not a justified production choice. These
+development bounds are illustrative only: selection is enriched, sources can
+be dependent, and the same data informed the policy comparison.
+
+**Decision: do not freeze a production classifier or open acceptance mail yet.**
+Sol baseline remains the leading single-model development candidate, not an
+approved deployment. Preserve labels until the contextual rechecks, then prepare
+one separately versioned renderer experiment for HTML placeholders and bounded
+HTML-only link-target evidence. Keep historical defaults and prepared input
+hashes unchanged. No repeat of the rejected mismatch instruction is warranted.
+
+The human viewer now surfaces bounded, unverified HTML link hostnames even when
+plain text is primary, and recognizes the newly observed HTML-mode placeholder.
+This changes review evidence visibility only, not classifier inputs or labels.
+The updated implementation passes **171 tests**, JavaScript syntax checking and
+whitespace validation.
+
+A private readiness outline records the remaining acceptance prerequisites:
+freeze the exact classifier and routing/failure behavior; define critical-ham
+categories and consent/ambiguity adjudication; predeclare a representative,
+component-aware sample; label it blind; and lock pass/fail and technical-failure
+rules before predictions. At least 2,995 independent representative ham with
+zero false positives is needed for the stated <=0.1% one-sided 95% bound.
+The untouched reservation is still only a candidate pool, not acceptance evidence.
+No acceptance samples were selected, no reserved email was opened, no historical
+result was overwritten, and this investigation made **zero new model calls**.
+
+## Completed context checks and corrected-label rescore - 2026-12-06
+
+All three recipient-context checks are complete, with bodies opened. The shared
+apparent ham error was corrected by the human reviewer to **spam**; the other two
+messages were confirmed **ham**. No model vote was used as an automatic label.
+The new immutable human-label snapshot contains **1,187 ham / 1,064 spam**, still
+2,251 unique reviewed messages. Its SHA-256 is
+`3e2f26675094ded79f9f391f4d518844c024a0fddc84be28bc618c0a9a45c4a8`.
+Prior snapshots, review history and retractions remain intact.
+
+Verified saved predictions were rescored without inference. The same 2,125
+development sources now have **1,113 ham / 1,012 spam**:
+
+| Policy / arm | Ham FP / 1,113 | Spam TP / 1,012 | Spam recall |
+| --- | ---: | ---: | ---: |
+| Terra baseline | 1 | 984 | 97.2332% |
+| Terra mismatch | 1 | 968 | 95.6522% |
+| Sol baseline | 1 | 998 | 98.6166% |
+| Sol mismatch | 1 | 996 | 98.4190% |
+| Both baselines must say spam | 0 | 984 | 97.2332% |
+
+The safety-oriented agreement policy now has no observed ham false positives,
+but misses fourteen spam messages caught by Sol alone. It remains a candidate
+for development comparison, not a certified production policy. Its descriptive
+one-sided 95% upper ham-FPR bound is **0.2688%**, versus **0.4255%** for either
+single baseline, still above the <=0.1% release threshold. These exposed,
+partly targeted development data cannot certify release safety even with
+zero observed errors; an independent acceptance sample is still required.
+
+The mismatch instruction still shows no benefit and needs no confirmation
+repeat. Sol remains the leading single-model candidate; the two genuine
+single-model ham errors and fourteen Sol spam misses remain development concerns.
+The next step is a separately versioned renderer correction and a controlled
+development comparison, not another general labeling batch. No more manual
+review is requested at this checkpoint, and no classifier has been frozen.
+
+The immutable `context-rescore-<sha256>.json` is saved beside the new private
+`labels.json`. Original run reports, journals, prepared inputs, the earlier
+label-based results above and historical benchmark scores are unchanged.
+The correction is development-only. **No new model calls or API fees** were
+incurred, and no reserved acceptance email was opened or selected.

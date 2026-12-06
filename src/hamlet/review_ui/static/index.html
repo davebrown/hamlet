@@ -61,6 +61,11 @@
         <section id="body-panel" hidden aria-label="Email body">
           <p class="body-notice">Offline text only. Links are not active; remote images and attachments are not loaded.</p>
           <p id="body-warnings"></p>
+          <aside id="link-hosts-panel" class="body-notice" hidden>
+            <p>HTML link destinations (unverified). Link text can hide these hosts.
+              A different domain alone is not proof of spam. No links are opened.</p>
+            <pre id="link-hosts" dir="ltr"></pre>
+          </aside>
           <pre id="body" dir="auto"></pre>
           <details id="alternative-panel" hidden><summary>Other MIME text alternative</summary>
             <pre id="alternative" dir="auto"></pre>

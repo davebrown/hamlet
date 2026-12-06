@@ -426,7 +426,43 @@ idempotent rows to the existing evaluation log; no private message IDs are logge
 Known usage from failed attempts is included once. Reports and log rows explicitly
 warn when unknown attempt charges remain, even if every email was classified.
 
+## Opt-in classifier HTML/link experiment
+
+`hamlet.experimental_inputs.render_email` implements
+`email-text-v3-html-links-experimental`. It is not the default classifier
+formatter. `hamlet.prompts.render_email` and historical implementation hashes
+remain unchanged.
+
+The experimental formatter recognizes additional exact HTML-viewing
+placeholders, using readable inline HTML only when useful text exists. Otherwise
+it retains plain text and can supplement it with `html_links` JSON evidence:
+displayed anchor text, actual hostname, and a bounded destination URL prefix.
+It omits destinations already present in the legacy retained body. Truncated
+URLs are marked; the actual hostname is recorded independently so a long
+userinfo prefix cannot conceal it. The list is deliberately not exhaustive:
+at most 64 candidate anchors are considered and at most eight entries fit.
+Evidence uses at most one quarter of the total character budget, capped at
+1,000 characters, and the body is shortened first to keep the total fixed.
+
+MIME traversal, decoded text and HTML source are bounded. Attachments, attached
+messages, scripts and styles do not provide evidence; no URLs or images are
+fetched. Reply-To remains opt-in. The system prompt is unchanged: differing
+domains are evidence to assess, not an automatic spam verdict.
+
+[Issue #9](https://github.com/davebrown/hamlet/issues/9) tracks controlled
+development evaluation and the retain/reject decision. Synthetic tests exercise
+missing HTML content, anchor/destination associations, malformed and long URLs,
+budget limits, isolation and unchanged legacy behavior. A targeted pilot can
+find regressions but cannot estimate population recall or certify ham safety.
+
 ## Local review workbench
+
+Body viewing also lists up to 32 distinct HTTP(S) link hostnames found in inline
+HTML, including when plain text is the primary view. These are unverified
+destinations, not spam verdicts; legitimate mailing providers often use different
+domains. The list omits paths and query strings and never opens a link.
+Expand the other MIME text alternative when context is missing. This human-only
+renderer is independent of frozen model inputs and does not change labels.
 
 The app lives in `src/hamlet/review_ui/` and needs no additional dependencies:
 

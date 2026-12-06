@@ -41,6 +41,8 @@ function render(next) {
   $("toggle-body").textContent = "Show body [Space]";
   $("toggle-body").setAttribute("aria-expanded", "false");
   $("body").textContent = "";
+  $("link-hosts").textContent = "";
+  $("link-hosts-panel").hidden = true;
   $("alternative").textContent = "";
   $("alternative-panel").hidden = true;
   $("alternative-panel").open = false;
@@ -144,6 +146,8 @@ function toggleBody() {
       const body = await request(`/api/body?queue_id=${state.selected}&position=${state.current.position}`);
       $("body").textContent = body.text;
       $("body-warnings").textContent = body.warnings.join(" ");
+      $("link-hosts").textContent = (body.link_hosts || []).join("\n");
+      $("link-hosts-panel").hidden = !body.link_hosts?.length;
       $("alternative").textContent = body.alternative;
       $("alternative-panel").hidden = !body.alternative;
       bodyLoaded = true;
