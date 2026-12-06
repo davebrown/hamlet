@@ -481,6 +481,11 @@ The input snapshots retain their historical human labels. The tool does not
 relabel messages, score recall, authorize inference or certify that old labels
 or the frozen historical prompt satisfy a later classification policy.
 
+See the [acceptance protocol](docs/acceptance-protocol.md) and its non-executable
+lock template for the separate release process. The clarified legitimate-unwanted
+promotion policy is recorded in [project context](docs/project-context.md);
+historical labels/prompts are not silently migrated.
+
 ## Local review workbench
 
 Body viewing also lists up to 32 distinct HTTP(S) link hostnames found in inline

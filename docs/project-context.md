@@ -68,8 +68,8 @@ create independent evidence.
 
 **Classification-policy clarification, 2026-12-06:** legitimate promotional mail
 is **ham even when unwanted**. Being unsolicited, commercial, irrelevant, or
-unsubscribed is not by itself grounds for a spam label. Fraud, phishing,
-impersonation, deceptive or malicious campaigns remain spam. A sender's claim
+not explicitly subscribed to is not by itself grounds for a spam label. Fraud,
+phishing, impersonation, deceptive or malicious campaigns remain spam. A sender's claim
 of legitimacy or subscription is not proof; a different mailing/tracking domain
 alone is not proof of fraud. Human uncertainty stays unresolved until adjudicated,
 rather than being silently converted into either gold label.
@@ -92,6 +92,10 @@ do not silently attribute resulting score changes to the formatter.
 Preserve source observations and append-only human reviews separately. Latest
 explicit reviews override provisional folder labels. Conflicting or unresolved
 labels require review; do not silently relabel them.
+
+The [acceptance protocol](acceptance-protocol.md) specifies the draft release
+workflow, sampling/independence prerequisites, blind labeling and pass/fail gates.
+It is not a locked test or authorization to open the reserved pool.
 
 Raw email is immutable and content-addressed. Account, folder, UIDVALIDITY, UID,
 dates, and label provenance identify the observations. The export is an archive,

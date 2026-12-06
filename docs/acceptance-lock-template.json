@@ -1,0 +1,59 @@
+{
+  "kind": "hamlet-acceptance-lock-template-v1",
+  "status": "draft-not-authorized",
+  "protocol_version": "hamlet-acceptance-protocol-v1",
+  "classification_policy_version": "hamlet-label-policy-v2-legitimate-promotion-ham",
+  "pre_exposure_owner_approval": null,
+  "pre_inference_owner_approval": null,
+  "user_scope": null,
+  "classifier": {
+    "source_commit": null,
+    "model_revision_and_constraints": null,
+    "system_prompt_sha256": null,
+    "renderer_and_dependency_hashes": null,
+    "provider_settings_sha256": null,
+    "decision_and_routing_policy": null,
+    "unsupported_input_and_abstention_policy": null,
+    "failure_fallback": null,
+    "policy_certified_development_labels_sha256": null
+  },
+  "sampling": {
+    "source_frame_and_reservation_sha256": null,
+    "target_population_and_time_window": null,
+    "eligibility_and_coverage": null,
+    "seed_and_ordered_selection_manifest_sha256": null,
+    "probability_design_and_weights": null,
+    "dependence_assessment": null,
+    "valid_confidence_bound_method": null,
+    "proposed_ham_target": 3000,
+    "proposed_spam_target": 1000,
+    "stopping_rule": "Approve before lock; never adapt to classifier results.",
+    "no_selected_mail_opened_at_this_stage": true
+  },
+  "labeling": {
+    "blinded_labeling_path_approved": false,
+    "policy_certified_gold_sha256": null,
+    "unresolved_primary_labels_allowed": 0,
+    "critical_tagging_rules": null,
+    "critical_challenge_manifest_sha256": null,
+    "proposed_minimum_per_critical_category": 20
+  },
+  "gates": {
+    "ham_fpr_one_sided_95_upper_max": 0.001,
+    "spam_recall_min": 0.95,
+    "spam_recall_improvement_goal": 0.99,
+    "critical_ham_misroutes_max": 0,
+    "nominal_technical_failures_max": 0,
+    "monthly_cost_usd_per_user_max": 20,
+    "assumed_incoming_messages_per_day": 100,
+    "latency_and_burst_requirements": null
+  },
+  "execution": {
+    "proposed_automatic_retries": 0,
+    "billing_and_transfer_limits": null,
+    "isolation_and_journaling_plan": null,
+    "routing_and_fault_suite_results_sha256": null,
+    "acceptance_predictions_made": 0,
+    "production_routing_authorized": false
+  }
+}
