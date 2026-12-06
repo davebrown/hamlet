@@ -1,5 +1,29 @@
 # Hamlet acceptance protocol
 
+## Summary
+
+This is a **final exam for one fixed classifier**, not another tuning exercise:
+
+1. **Agree on labels.** Legitimate unwanted promotion is ham. Align the
+   development labels and prompt with that rule first.
+2. **Freeze the classifier.** Pin the model, prompt, formatter, decision logic
+   and failure handling.
+3. **Choose representative untouched mail.** Proposed targets are **3,000 ham
+   and 1,000 spam per user**. Related messages must not falsely inflate confidence.
+4. **Label it blind.** Human reviewers do not see model predictions or prior spam
+   verdicts. Resolve uncertain labels before running the classifier.
+5. **Run once and apply the gates:** ham-error upper confidence bound **<=0.1%**,
+   spam recall **>=95%**, zero critical-mail misroutes, zero technical failures,
+   and acceptable cost and latency.
+6. **Do not tune on the answers.** If the candidate fails and we change it,
+   qualification needs fresh untouched mail.
+
+**Nothing has started on the reserved mail.** The protocol is a draft; policy
+alignment, candidate selection, sampling details and operational limits remain
+to be settled.
+
+## Detailed protocol
+
 **Version:** `hamlet-acceptance-protocol-v1`, 2026-12-06.
 **Status:** defined draft, not locked or authorized for execution.
 
