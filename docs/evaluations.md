@@ -601,3 +601,72 @@ The immutable `context-rescore-<sha256>.json` is saved beside the new private
 label-based results above and historical benchmark scores are unchanged.
 The correction is development-only. **No new model calls or API fees** were
 incurred, and no reserved acceptance email was opened or selected.
+
+## HTML/link formatter diagnostic pilot - 2026-12-06
+
+The opt-in `email-text-v3-html-links-experimental` formatter was committed and
+pushed in `e14ed7219b2a1c746f6974de684f2e2a5acfab60` before inference.
+The historical formatter and default input fingerprint remained unchanged.
+A frozen, deliberately targeted pilot then compared fresh legacy/new inputs
+on **24 reviewed development messages using Sol: 48 total requests**.
+The sample comprised all 17 prior diagnostic error sources, plus four ham and
+three spam controls selected deterministically from messages both historical
+models classified correctly. Current labels were **six ham / eighteen spam**;
+one of the original apparent ham-error sources had since been corrected to spam.
+Controls were component-distinct from prior selections, but this is not an
+independent or representative population sample.
+
+Both arms used the unchanged baseline system prompt, Reply-To-inclusive inputs,
+the same 4,000-character total budget and frozen Sol decoding/provider settings.
+First-arm order alternated by message. There were no automatic retries.
+A 16-KiB response-body safety cap bounded downloads without changing model
+generation settings. Thirteen message inputs changed; eleven included new link
+evidence. The other changes only normalized already-readable HTML whitespace.
+
+| Targeted pilot result | Legacy | Experimental v3 |
+| --- | ---: | ---: |
+| Spam detected / 18 | 5 | 6 |
+| Ham incorrectly flagged / 6 | 1 | 1 |
+| Invalid classifications | 0 | 0 |
+
+Two spam misses were corrected and one detection was lost, but their inputs
+matter more than this small net count:
+
+- The HTML-placeholder case changed from ham to spam when the real HTML content
+  and destinations became visible. This is a useful diagnostic success.
+- A second spam correction involved only whitespace changes, with no new
+  information. Do not attribute it to improved link evidence.
+- The lost detection had **identical legacy/new inputs**, demonstrating
+  classification variability rather than a formatter-induced information loss.
+  The fresh legacy result also differed from its historical prediction.
+
+The pre-existing legitimate-mail false positive remained the same in both arms;
+no new ham false positive was introduced in these six cases. This small, enriched
+sample cannot establish a recall improvement, link-only benefit or ham safety.
+The most concrete finding is the successful HTML-placeholder correction.
+
+All 48 requests completed in about **53 seconds**, with no failed attempts,
+missing usage or reported reasoning/cache tokens. Known estimated fees were
+**$0.078822**, for 37,251 input and 432 output tokens. Successful serialized
+API request bodies totaled **145,782 bytes** (about 146 KB). That is exact
+payload upload, not a meter of headers, TLS/TCP, responses or retransmissions.
+No further cloud calls were made.
+
+After inspecting the pilot, experimental **v3.1** was refined offline to preserve
+legacy formatting and retained body prefixes except where new evidence requires
+a change. This removes incidental whitespace differences and avoids unnecessary
+retruncation of long plain text. One focused regression test was added; the
+complete suite now has **181 passing tests**, with JavaScript and whitespace
+checks passing. The original pilot remains tied to commit `e14ed72`, not
+silently relabeled as a v3.1 evaluation. Four of its new-arm inputs differ under
+v3.1; that revision has been checked offline, not rerun as a complete cloud pilot.
+
+Private frozen artifacts are under
+`runs/formatter-pilot-14b2956028fbdbe1a9f568870b8297c23baa195ed56503dbed72c0b93260480e/`.
+The verified immutable analysis SHA-256 is
+`4b51158209f0d11983916d60cce659b678eeac1357b2dbc790fd71acb4216bf3`.
+Original labels, historical results and the acceptance reservation remain
+unchanged; no reserved email was opened. Retain the formatter as opt-in only.
+[Issue #9](https://github.com/davebrown/hamlet/issues/9) remains open for a
+controlled broader comparison and final retain/reject decision; no full run
+or production promotion was performed.

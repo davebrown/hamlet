@@ -49,6 +49,16 @@ class ExperimentalInputTests(unittest.TestCase):
         raw = b"Subject: Receipt\r\n\r\nThank you for your order."
         self.assertEqual(experimental_inputs.render_email(raw), prompts.render_email(raw))
 
+    def test_existing_html_whitespace_and_long_escaped_plain_are_not_reformatted(self):
+        for raw in (
+            alternative("False", "<p>  Actual \n message </p><p> Other  text </p>"),
+            b"Content-Type: text/html\r\n\r\n<p>  HTML \n notice </p>",
+            b"Subject: A long message\r\n\r\n" + b'\x00"\\' * 30000,
+        ):
+            with self.subTest(raw_prefix=raw[:30]):
+                self.assertEqual(experimental_inputs.render_email(raw, 4000),
+                                 prompts.render_email(raw, 4000))
+
     def test_visible_html_is_inert_and_malformed_non_http_links_are_ignored(self):
         raw = alternative("Short note", (
             "<style>SECRET_STYLE<a href='https://hidden.invalid'>Hidden</a></style>"

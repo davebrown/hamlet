@@ -429,7 +429,7 @@ warn when unknown attempt charges remain, even if every email was classified.
 ## Opt-in classifier HTML/link experiment
 
 `hamlet.experimental_inputs.render_email` implements
-`email-text-v3-html-links-experimental`. It is not the default classifier
+`email-text-v3.1-html-links-experimental`. It is not the default classifier
 formatter. `hamlet.prompts.render_email` and historical implementation hashes
 remain unchanged.
 
@@ -443,6 +443,9 @@ userinfo prefix cannot conceal it. The list is deliberately not exhaustive:
 at most 64 candidate anchors are considered and at most eight entries fit.
 Evidence uses at most one quarter of the total character budget, capped at
 1,000 characters, and the body is shortened first to keep the total fixed.
+Already-supported plain/HTML bodies retain their legacy formatting and retained
+prefix. Version 3.1 removes incidental HTML whitespace normalization observed
+in the initial version-3 diagnostic pilot.
 
 MIME traversal, decoded text and HTML source are bounded. Attachments, attached
 messages, scripts and styles do not provide evidence; no URLs or images are

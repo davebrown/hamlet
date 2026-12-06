@@ -9,7 +9,7 @@ from . import prompts
 from .grouping import MAX_RAW_BYTES, VisibleHTML
 
 
-EXTRACTION_VERSION = "email-text-v3-html-links-experimental"
+EXTRACTION_VERSION = "email-text-v3.1-html-links-experimental"
 MAX_LINKS = 8
 MAX_LINK_CHARS = 1000
 MAX_HTML_CHARS = 100_000
@@ -112,8 +112,9 @@ def render_email(raw: bytes, max_chars: int = 12000, *, include_reply_to=False) 
             pass
         parser._finish_anchor()
         html_text = " ".join(" ".join(parser.parts).split())
-        placeholder = plain.strip().lower().rstrip(".") in PLACEHOLDERS
-        body = html_text if (not plain.strip() or placeholder) and html_text else plain
+        normalized = plain.strip().lower().rstrip(".")
+        additional_placeholder = normalized in PLACEHOLDERS - prompts._PLAIN_PLACEHOLDERS
+        body = html_text[:limit] if additional_placeholder and html_text else base.get("body", "")
         links, seen = [], set()
         for link in parser.links:
             href = link["href"]
