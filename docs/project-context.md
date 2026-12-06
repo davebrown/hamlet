@@ -3,7 +3,8 @@
 This is the durable background and working agreement for the project, distilled
 from the initial evaluation-design discussion and subsequent implementation.
 Update it when goals or policies change, and distinguish implemented behavior
-from proposed work. Status below is as of 2026-11-26.
+from proposed work. Baseline status is as of 2026-11-26; label policy was
+clarified on 2026-12-06 as noted below.
 
 The [README](../README.md) covers setup, commands, and implementation details.
 The [evaluation log](evaluations.md) records completed experiments. Private
@@ -64,6 +65,22 @@ with no observed false positives. Related messages and repeated runs do not
 create independent evidence.
 
 ## Corpus and label semantics
+
+**Classification-policy clarification, 2026-12-06:** legitimate promotional mail
+is **ham even when unwanted**. Being unsolicited, commercial, irrelevant, or
+unsubscribed is not by itself grounds for a spam label. Fraud, phishing,
+impersonation, deceptive or malicious campaigns remain spam. A sender's claim
+of legitimacy or subscription is not proof; a different mailing/tracking domain
+alone is not proof of fraud. Human uncertainty stays unresolved until adjudicated,
+rather than being silently converted into either gold label.
+
+This supersedes a consent-only interpretation of promotional spam. It does not
+automatically relabel archived reviews. The frozen `spam-v1` prompt still calls
+unsolicited bulk advertising spam, so it is **not policy-aligned by declaration**.
+Existing prompts, labels and results retain their original identities. Before
+policy-aligned evaluation or acceptance, reconcile relevant development labels
+through human review and introduce an explicitly versioned prompt change;
+do not silently attribute resulting score changes to the formatter.
 
 | Source folder | Meaning | Limitation |
 | --- | --- | --- |

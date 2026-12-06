@@ -9,7 +9,7 @@ from . import prompts
 from .grouping import MAX_RAW_BYTES, VisibleHTML
 
 
-EXTRACTION_VERSION = "email-text-v3.1-html-links-experimental"
+EXTRACTION_VERSION = "email-text-v3.2-html-links-experimental"
 MAX_LINKS = 8
 MAX_LINK_CHARS = 1000
 MAX_HTML_CHARS = 100_000
@@ -142,7 +142,15 @@ def render_email(raw: bytes, max_chars: int = 12000, *, include_reply_to=False) 
         if excess <= 0:
             return rendered
         if data["body"]:
-            data["body"] = data["body"][:-excess] if excess < len(data["body"]) else ""
+            body = data["body"]
+            low, high = 0, len(body)
+            while low < high:
+                middle = (low + high + 1) // 2
+                if len(_encoded({**data, "body": body[:middle]})) <= limit:
+                    low = middle
+                else:
+                    high = middle - 1
+            data["body"] = body[:low]
         elif data.get("html_links"):
             data["html_links"].pop()
             if not data["html_links"]:

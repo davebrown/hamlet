@@ -429,7 +429,7 @@ warn when unknown attempt charges remain, even if every email was classified.
 ## Opt-in classifier HTML/link experiment
 
 `hamlet.experimental_inputs.render_email` implements
-`email-text-v3.1-html-links-experimental`. It is not the default classifier
+`email-text-v3.2-html-links-experimental`. It is not the default classifier
 formatter. `hamlet.prompts.render_email` and historical implementation hashes
 remain unchanged.
 
@@ -446,6 +446,8 @@ Evidence uses at most one quarter of the total character budget, capped at
 Already-supported plain/HTML bodies retain their legacy formatting and retained
 prefix. Version 3.1 removes incidental HTML whitespace normalization observed
 in the initial version-3 diagnostic pilot.
+Version 3.2 keeps the longest retained body prefix that fits after JSON escaping,
+rather than unnecessarily discarding extra characters to make room for links.
 
 MIME traversal, decoded text and HTML source are bounded. Attachments, attached
 messages, scripts and styles do not provide evidence; no URLs or images are
@@ -457,6 +459,27 @@ development evaluation and the retain/reject decision. Synthetic tests exercise
 missing HTML content, anchor/destination associations, malformed and long URLs,
 budget limits, isolation and unchanged legacy behavior. A targeted pilot can
 find regressions but cannot estimate population recall or certify ham safety.
+
+Audit a complete frozen development cohort without making model or IMAP calls:
+
+```sh
+.venv/bin/python -m hamlet.formatter_audit \
+  --data-root ~/hamlet-data \
+  --source-plan ~/hamlet-data/runs/domain-mismatch-PLAN_SHA/plan.json \
+  --label-snapshot ~/hamlet-data/runs/label-audits/SNAPSHOT_SHA/labels.json
+```
+
+The audit verifies development membership and active acceptance exclusions before
+opening mail, reproduces every legacy input, checks archive hashes, and freezes
+candidate inputs plus a private structural report under `runs/formatter-audit-*`.
+It counts link additions, placeholder replacements, body-prefix displacement,
+avoidable truncation and exact serialized request-body bytes. No API credentials
+are needed. Artifact-file sizes are not the same as API payload sizes; headers,
+TLS, responses and retries are not included in the latter.
+
+The input snapshots retain their historical human labels. The tool does not
+relabel messages, score recall, authorize inference or certify that old labels
+or the frozen historical prompt satisfy a later classification policy.
 
 ## Local review workbench
 

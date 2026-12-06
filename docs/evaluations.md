@@ -670,3 +670,56 @@ unchanged; no reserved email was opened. Retain the formatter as opt-in only.
 [Issue #9](https://github.com/davebrown/hamlet/issues/9) remains open for a
 controlled broader comparison and final retain/reject decision; no full run
 or production promotion was performed.
+
+## Full offline formatter audit - 2026-12-06
+
+All **2,125** frozen reviewed development sources were audited locally using the
+latest frozen label view, still **1,113 ham / 1,012 spam**. Every effective archive
+hash and legacy input reproduced correctly; the legacy aggregate fingerprint and
+active acceptance reservation remained unchanged. No model or IMAP calls were
+made, and no reserved email was opened.
+
+The audit found avoidable body over-truncation in experimental v3.1:
+**8,401 characters across 311 messages** were unnecessarily lost when reserving
+link evidence under JSON escaping. Experimental **v3.2** now retains the longest
+existing body prefix that fits. The original audit is preserved; a complete
+new audit verifies zero remaining avoidable loss by that criterion.
+
+| Structural result, experimental v3.2 | Count |
+| --- | ---: |
+| Inputs changed / total | 1,136 / 2,125 |
+| Inputs unchanged | 989 |
+| Inputs with supplemental HTML links | 1,136 |
+| Supplemental link entries | 2,519 |
+| Entries explicitly marked URL-truncated | 408 |
+| Additional HTML placeholders replaced | 5 |
+| Bodies unchanged | 1,751 |
+| Bodies shortened to an existing prefix | 369 |
+| Empty-body regressions / header changes / other nonprefix changes | 0 / 0 / 0 |
+
+Intentional body displacement to make room for evidence totals **225,723
+characters**; keeping the longest prefix is not a guarantee that important tail
+content is preserved. These changes still need controlled classification testing.
+No v3.2 model evaluation was run.
+
+Exact serialized upload sizes, **using the historical baseline prompt and current
+provider settings**, are:
+
+| Model | Legacy pass | Candidate pass | Paired total, 4,250 requests |
+| --- | ---: | ---: | ---: |
+| Terra | 6,847,815 bytes | 7,171,740 bytes | 14,019,555 bytes |
+| Sol | 6,843,565 bytes | 7,167,490 bytes | 14,011,055 bytes |
+
+Both paired comparisons together would upload **28,030,610 bytes** of JSON.
+This is not total transfer: HTTP/TLS/TCP, replies and retries are extra. A changed
+system prompt or provider settings requires remeasurement.
+
+The immutable report and candidate `inputs.jsonl` are under private
+`runs/formatter-audit-594a8ecf8225a53f534f179f4fd056a1c0391bd25ba8764c5af3cad8f2b82a8c/`.
+They are structural artifacts, not authorization for paid inference.
+
+**Policy limitation:** the user clarified that legitimate unwanted promotion is
+ham. Neither the old label snapshot nor the frozen `spam-v1` instruction is
+automatically certified against that rule. The audit preserves them without
+claiming a recall estimate. Human policy reconciliation and a separately
+versioned, policy-aligned prompt are prerequisites to policy-aligned evaluation.

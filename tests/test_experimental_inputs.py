@@ -59,6 +59,21 @@ class ExperimentalInputTests(unittest.TestCase):
                 self.assertEqual(experimental_inputs.render_email(raw, 4000),
                                  prompts.render_email(raw, 4000))
 
+    def test_link_budget_retains_the_longest_fitting_escaped_body_prefix(self):
+        raw = alternative(
+            ('Receipt "item"\\details\n' * 500),
+            "<a href='https://example.invalid/" + "path" * 60 + "'>Receipt details</a>")
+        legacy = json.loads(prompts.render_email(raw, 4000))
+        rendered = experimental_inputs.render_email(raw, 4000)
+        candidate = json.loads(rendered)
+        self.assertIn("html_links", candidate)
+        self.assertTrue(legacy["body"].startswith(candidate["body"]))
+        self.assertLess(len(candidate["body"]), len(legacy["body"]))
+        next_prefix = legacy["body"][:len(candidate["body"]) + 1]
+        self.assertLessEqual(len(rendered), 4000)
+        self.assertGreater(len(experimental_inputs._encoded(
+            {**candidate, "body": next_prefix})), 4000)
+
     def test_visible_html_is_inert_and_malformed_non_http_links_are_ignored(self):
         raw = alternative("Short note", (
             "<style>SECRET_STYLE<a href='https://hidden.invalid'>Hidden</a></style>"

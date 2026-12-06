@@ -10,6 +10,7 @@ from hamlet.acceptance import (
 )
 from hamlet.domain_mismatch import messages, prepare
 from hamlet.evaluation import evaluate
+from hamlet.formatter_audit import audit, compare_inputs, payload_size
 from hamlet.hosted import _validate_manifest
 from hamlet.label_neighbors import discover
 from hamlet.review_ui.app import ReviewApp
@@ -184,3 +185,70 @@ class AcceptanceExperimentTests(unittest.TestCase):
         self.store.message_path(self.ham["sha256"]).write_bytes(b"tampered")
         with self.assertRaisesRegex(ValueError, "integrity"):
             prepare(self.root, self.manifest, self.snapshot)
+
+    def test_formatter_audit_is_offline_reproducible_private_and_never_opens_reserved_mail(self):
+        self.reserve()
+        prepared = prepare(self.root, self.manifest, self.snapshot)
+        plan = Path(prepared["plan_path"])
+        original_inputs = plan.with_name("inputs.jsonl").read_bytes()
+        self.store.message_path(self.reserved_ham["sha256"]).unlink()
+        before = list(self.store.db.iterdump())
+        with patch("socket.create_connection", side_effect=AssertionError("No network")), \
+                patch("hamlet.providers.classify") as classify:
+            result = audit(self.root, plan, self.snapshot)
+            self.assertEqual(audit(self.root, plan, self.snapshot), result)
+            classify.assert_not_called()
+        self.assertEqual(result["messages"], 2)
+        self.assertEqual(result["model_calls"], 0)
+        self.assertEqual(result["summary"]["changed"], 0)
+        self.assertEqual(result["summary"]["avoidable_body_chars_removed"], 0)
+        for sizes in result["payload_bytes"].values():
+            self.assertEqual(sizes["paired_total"], sizes["legacy"] + sizes["candidate"])
+            self.assertEqual(sizes["paired_requests"], 4)
+        report_path = Path(result["report_path"])
+        report = json.loads(report_path.read_bytes())
+        self.assertEqual(report["input_fingerprints"]["legacy"], report["input_fingerprints"]["candidate"])
+        self.assertIsNone(report["label_policy_version"])
+        self.assertEqual(report["acceptance_email_reads"], 0)
+        self.assertEqual(plan.with_name("inputs.jsonl").read_bytes(), original_inputs)
+        self.assertEqual(list(self.store.db.iterdump()), before)
+        for path in (report_path, report_path.with_name("inputs.jsonl")):
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+    def test_formatter_audit_rejects_missing_labels_unsupported_models_and_tampered_mail(self):
+        self.reserve()
+        prepared = prepare(self.root, self.manifest, self.snapshot)
+        path = self.snapshot.with_name("missing-labels.json")
+        path.write_bytes(encoded({"kind": "human-label-audit", "records": []}))
+        with self.assertRaisesRegex(ValueError, "Every development source"):
+            audit(self.root, prepared["plan_path"], path)
+        with self.assertRaisesRegex(ValueError, "distinct supported"):
+            audit(self.root, prepared["plan_path"], self.snapshot, models=[])
+        self.store.message_path(self.ham["sha256"]).write_bytes(b"tampered")
+        with self.assertRaisesRegex(ValueError, "integrity"):
+            audit(self.root, prepared["plan_path"], self.snapshot)
+
+    def test_formatter_audit_identifies_avoidable_loss_and_nonprefix_changes(self):
+        legacy = json.dumps({"headers": {}, "body": "abcdefghij"})
+        candidate = json.dumps({"headers": {}, "body": "abc"})
+        comparison = compare_inputs(legacy, candidate, 100)
+        self.assertEqual(comparison["body_change"], "shortened-prefix")
+        self.assertEqual(comparison["body_chars_removed"], 7)
+        self.assertEqual(comparison["avoidable_body_chars_removed"], 7)
+        comparison = compare_inputs(legacy, json.dumps({"headers": {}, "body": "different"}), 100)
+        self.assertEqual(comparison["body_change"], "nonprefix-change")
+        legacy = json.dumps({"headers": {}, "body": "This email must be viewed in HTML mode."})
+        comparison = compare_inputs(legacy, candidate, 100)
+        self.assertEqual(comparison["body_change"], "placeholder-replaced")
+
+    def test_offline_payload_measurement_matches_actual_provider_request_encoding(self):
+        from hamlet.providers import classify
+
+        for model in ("gpt-6.2-sol", "claude-haiku-5-5"):
+            with self.subTest(model=model), patch("hamlet.providers.request.build_opener") as opener:
+                opener.return_value.open.return_value.__enter__.return_value.read.return_value = b"{}"
+                system, user = "Classify safely.", '{"body":"Quoted \\"text\\" and \\n escapes."}'
+                classify(model, system, user, {
+                    "OPENAI_API_KEY": "synthetic", "ANTHROPIC_API_KEY": "synthetic"})
+                request = opener.return_value.open.call_args.args[0]
+                self.assertEqual(payload_size(model, system, user), len(request.data))
