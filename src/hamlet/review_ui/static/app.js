@@ -12,7 +12,8 @@ const contextFields = {
 };
 
 function marketingContext() {
-  return Object.fromEntries(Object.entries(contextFields).map(([key, id]) => [key, $(id).value]));
+  return Object.fromEntries(Object.entries(contextFields).map(([key, id]) =>
+    [key, $(id).querySelector("input:checked")?.value || ""]));
 }
 
 function contextComplete() {
@@ -74,7 +75,9 @@ function render(next) {
   $("note").value = "";
   $("note-details").open = false;
   $("marketing-context").hidden = !state.current?.require_marketing_context;
-  for (const id of Object.values(contextFields)) $(id).value = "";
+  for (const input of $("marketing-context").querySelectorAll('input[type="radio"]')) {
+    input.checked = false;
+  }
   const queue = state.queues.find((entry) => entry.id === state.selected);
   $("queue-title").textContent = queue.name;
   $("find-similar").textContent = queue.kind === "seed-check" ?
