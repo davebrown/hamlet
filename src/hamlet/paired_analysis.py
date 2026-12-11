@@ -81,8 +81,10 @@ def _verified_run(root, plan, inputs, model, round_number):
             or report["run_id"] != run_id or report["parameters"] != parameters):
         raise ValueError("Only complete verified runs can be analyzed")
     attempts = _read_attempts(directory)
+    # Verify the saved schema without backfilling immutable historical reports.
     reconstructed = paired.summarize(
-        records, report["timing"]["wall_seconds"], attempts, len(requests))
+        records, report["timing"]["wall_seconds"], attempts, len(requests),
+        latency_statistics="request_sample_count" in report["timing"])
     if any(report.get(key) != value for key, value in reconstructed.items()):
         raise ValueError("Stored report does not match journals")
     prices = parameters["spec"]["prices"]

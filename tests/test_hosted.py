@@ -67,6 +67,60 @@ class HostedTests(unittest.TestCase):
                                environment={"TEST_KEY": "never persist me"},
                                evaluation_log=self.log)
 
+    def test_latency_includes_invalid_rows_without_inventing_failed_attempt_timings(self):
+        records = [
+            {**self.result, "index": 0, "expected": "ham", "wall_seconds": 1},
+            {**self.result, "index": 1, "expected": "spam", "predicted": "invalid",
+             "wall_seconds": 9},
+        ]
+        attempts = [
+            {"request": {"index": index}, "may_be_billed": False, "result": None}
+            for index in (0, 2)
+        ]
+        report = hosted.summarize_hosted(records, 100, attempts)
+        timing = report["timing"]
+        self.assertEqual(timing["request_sample_count"], 2)
+        self.assertEqual(timing["mean_request_seconds"], 5)
+        self.assertEqual(timing["p50_request_seconds"], 5)
+        self.assertAlmostEqual(timing["p95_request_seconds"], 8.6)
+        self.assertAlmostEqual(timing["p99_request_seconds"], 8.92)
+        self.assertEqual(report["failed_request_attempts"], 2)
+        self.assertEqual(timing["journaled_failed_attempts_without_row"], 1)
+        empty = hosted.summarize_hosted([], 100, attempts)["timing"]
+        self.assertEqual(empty["request_sample_count"], 0)
+        self.assertIsNone(empty["p99_request_seconds"])
+        self.assertEqual(empty["journaled_failed_attempts_without_row"], 2)
+
+    def test_retry_call_times_accumulate_but_backoff_is_not_a_latency_sample(self):
+        clock = [0]
+        calls = []
+
+        def inference(*args):
+            clock[0] += 2
+            calls.append(args)
+            if len(calls) == 1:
+                raise SafeError(status_code=429, retryable=True, ambiguous=False)
+            return self.result
+
+        def sleep(seconds):
+            clock[0] += seconds
+
+        with patch.object(hosted, "classify", side_effect=inference):
+            with patch.object(hosted.time, "monotonic", side_effect=lambda: clock[0]):
+                with patch.object(hosted.time, "sleep", side_effect=sleep):
+                    result = hosted.evaluate(
+                        self.manifest, self.root, models=["first"],
+                        evaluation_log=self.log, resilient=True)
+        report = result["reports"]["first"]
+        timing = report["timing"]
+        self.assertEqual(timing["request_sample_count"], 2)
+        self.assertEqual(timing["mean_request_seconds"], 3)
+        self.assertEqual(timing["p50_request_seconds"], 3)
+        self.assertAlmostEqual(timing["p95_request_seconds"], 3.9)
+        self.assertEqual(timing["wall_seconds"], 8)
+        self.assertEqual(timing["request_rows_with_retries"], 1)
+        self.assertEqual(report["failed_request_attempts"], 1)
+
     def test_separate_progress_preserves_original_batch(self):
         runs = self.root / "runs"
         runs.mkdir(mode=0o700)
@@ -134,6 +188,15 @@ class HostedTests(unittest.TestCase):
         content = self.log.read_text()
         self.assertIn("Preserve these notes.", content)
         self.assertEqual(content.count("| hosted smoke test |"), 2)
+        self.assertEqual(content.count("## Future evaluation request latency"), 1)
+        self.assertEqual(content.count("| Run ID | Model | n | Mean (s) |"), 1)
+        for model in ("first", "second"):
+            run_id = report["reports"][model]["run_id"]
+            self.assertEqual(content.count(f'\n| `{run_id}` |'), 1)
+            persisted = json.loads(
+                (self.root / "runs" / f"hosted-{run_id}" / "report.json").read_text())
+            self.assertEqual(persisted["timing"]["request_sample_count"], 2)
+            self.assertIsNotNone(persisted["timing"]["p99_request_seconds"])
         for line in content.splitlines():
             if "| hosted smoke test |" in line:
                 self.assertEqual(len(line.split("|")) - 2, 17)
@@ -290,6 +353,19 @@ class HostedTests(unittest.TestCase):
         self.assertEqual(columns[8:11], ["$1.27 (estimated)", "74.5%", "2.0%"])
         self.assertEqual(columns[-2], "42")
         self.assertEqual(columns[-1], f'`{report["run_id"]}`')
+        documentation = (
+            Path(__file__).resolve().parents[1] / "docs" / "evaluations.md").read_text()
+        self.log.write_text(documentation)
+        hosted._validate_log(self.log)
+        hosted._append_log(self.log, report)
+        hosted._append_log(self.log, report)
+        content = self.log.read_text()
+        additions = [line for line in content.splitlines(keepends=True)
+                     if f'`{report["run_id"]}`' in line]
+        self.assertEqual(len(additions), 2)
+        for line in additions:
+            content = content.replace(line, "")
+        self.assertEqual(content, documentation)
 
     def test_prefix_tampering_is_rejected_before_provider_calls(self):
         with patch.object(hosted, "classify", return_value=self.result):

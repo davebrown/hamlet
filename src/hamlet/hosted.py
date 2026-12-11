@@ -15,7 +15,7 @@ from uuid import uuid4
 
 from . import prompts, providers
 from .config import read_environment
-from .evaluation import upper_binomial
+from .evaluation import request_latency_statistics, upper_binomial
 from .providers import MODEL_SPECS, ProviderError, classify
 from .store import private_directory
 from .acceptance import assert_not_reserved
@@ -186,11 +186,12 @@ def _read_attempts(directory):
     return [json.loads(path.read_text()) for path in sorted(directory.glob("attempt-*.json"))]
 
 
-def summarize_hosted(records, elapsed, attempts=()):
+def summarize_hosted(records, elapsed, attempts=(), *, latency_statistics=True):
     labels = Counter(row["expected"] for row in records)
     confusion = Counter((row["expected"], row["predicted"]) for row in records)
     count = len(records)
     request_seconds = sum(row["wall_seconds"] for row in records)
+    completed_indices = {row["index"] for row in records if "index" in row}
     billed_attempts = [row for row in attempts if row["may_be_billed"]]
     usage_rows = [*records, *(row["result"] or {} for row in billed_attempts)]
     totals = {name: sum(row.get(name) or 0 for row in usage_rows) for name in TOKEN_FIELDS}
@@ -227,6 +228,20 @@ def summarize_hosted(records, elapsed, attempts=()):
             "mean_request_seconds": request_seconds / count if count else None,
             "wall_seconds_per_email": elapsed / count if count else None,
             "wall_emails_per_second": count / elapsed if elapsed else None,
+            **({
+                **request_latency_statistics(row["wall_seconds"] for row in records),
+                "request_latency_basis": (
+                    "Recorded message wall_seconds, including invalid responses; "
+                    "sums provider-call durations, including failed retries in the same invocation, "
+                    "but excludes retry backoff, journaling and earlier invocations. "
+                    "Failed attempts without a durable message row have no latency sample; "
+                    "attempt durations are not individually recorded."),
+                "journaled_failed_attempts_without_row": sum(
+                    attempt["request"]["index"] not in completed_indices
+                    for attempt in attempts),
+                "request_rows_with_retries": sum(
+                    row.get("request_attempts", 1) > 1 for row in records),
+            } if latency_statistics else {}),
         },
     }
 
@@ -287,6 +302,32 @@ def _append_log(path, report):
             f'{matrix.get("ham_as_ham", 0)} | {matrix.get("spam_as_ham", 0)} | '
             f'{report["invalid_or_failed"]} | `{report["run_id"]}` |\n')
         lines.insert(insertion, row)
+        timing = report["timing"]
+        if "request_sample_count" in timing:
+            latency_header = "| Run ID | Model | n | Mean (s) | p50 (s) | p95 (s) | p99 (s) | Rows with retries | Journaled failures | Without row |\n"
+            if latency_header not in lines:
+                lines.extend([
+                    "\n## Future evaluation request latency\n\n",
+                    "Recorded message timings; failed attempts are not additional samples. "
+                    "Retries within an invocation contribute call time, not backoff; "
+                    "attempts without a row have no latency sample. Failure counts cover "
+                    "journaled attempts, not every safe rejection. "
+                    "See [timing definitions](../DEVELOPMENT.md#evaluation-request-latency).\n\n",
+                    latency_header,
+                    "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n",
+                ])
+            latency_insertion = lines.index(latency_header) + 2
+            while latency_insertion < len(lines) and lines[latency_insertion].startswith("|"):
+                latency_insertion += 1
+            values = " | ".join(
+                f"{timing[key]:.3f}" if timing[key] is not None else "n/a"
+                for key in ("mean_request_seconds", "p50_request_seconds",
+                            "p95_request_seconds", "p99_request_seconds"))
+            lines.insert(latency_insertion, (
+                f'| `{report["run_id"]}` | `{model}` | {timing["request_sample_count"]} | '
+                f'{values} | {timing["request_rows_with_retries"]} | '
+                f'{report["failed_request_attempts"]} | '
+                f'{timing["journaled_failed_attempts_without_row"]} |\n'))
         temporary = path.with_name(path.name + ".tmp")
         with temporary.open("w") as stream:
             stream.write("".join(lines))

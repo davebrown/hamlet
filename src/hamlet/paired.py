@@ -132,13 +132,18 @@ def paired_changes(records):
     return {**dict(counts), "new_ham_error_sources": new_ham_errors}
 
 
-def summarize(records, elapsed, attempts, total):
-    report = summarize_hosted(records, elapsed, attempts)
+def summarize(records, elapsed, attempts, total, *, latency_statistics=True):
+    report = summarize_hosted(records, elapsed, attempts, latency_statistics=latency_statistics)
     report["total"] = total
     report["arms"] = {}
     for arm in ARMS:
         selected = [row for row in records if row["arm"] == arm]
-        summary = summarize_hosted(selected, sum(row["wall_seconds"] for row in selected))
+        arm_attempts = (
+            [row for row in attempts if row["request"].get("arm") == arm]
+            if latency_statistics else ())
+        summary = summarize_hosted(
+            selected, sum(row["wall_seconds"] for row in selected), arm_attempts,
+            latency_statistics=latency_statistics)
         summary["total"] = total // 2
         report["arms"][arm] = summary
     report["paired_changes"] = paired_changes(records)
@@ -146,7 +151,8 @@ def summarize(records, elapsed, attempts, total):
         cohort: {
             "arms": {
                 arm: summarize_hosted(
-                    [r for r in records if r["cohort"] == cohort and r["arm"] == arm], 0)
+                    [r for r in records if r["cohort"] == cohort and r["arm"] == arm], 0,
+                    latency_statistics=latency_statistics)
                 for arm in ARMS},
             "paired_changes": paired_changes([r for r in records if r["cohort"] == cohort]),
         } for cohort in sorted({row["cohort"] for row in records})

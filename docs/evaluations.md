@@ -20,6 +20,24 @@ evidence. The [acceptance protocol](acceptance-protocol.md) remains an unlocked,
 unauthorized draft; its sampling design, candidate and operational limits still
 need decisions. No reserved acceptance mail has been selected or opened.
 
+## Future evaluation request latency
+
+Future summaries record **sample count, mean, p50, p95 and p99 in seconds**
+per model and per paired arm. These describe recorded message request timings,
+not pure reasoning or full mail-delivery time. Percentiles use inclusive linear
+interpolation; small samples are descriptive only. Failures without result rows
+have no latency sample, and local/hosted retry timing differs.
+See the [timing definitions and failure accounting](../DEVELOPMENT.md#evaluation-request-latency).
+No new evaluation or historical latency backfill is implied.
+
+Completed future hosted runs populate this table separately from the immutable
+historical summaries and original-label ledger. Failure columns count journaled
+attempts (not all safe rejections); retries within an invocation contribute call
+time but not backoff. Local and paired distributions remain in their JSON reports.
+
+| Run ID | Model | n | Mean (s) | p50 (s) | p95 (s) | p99 (s) | Rows with retries | Journaled failures | Without row |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+
 ## Latest reviewed-development results
 
 The domain-mismatch experiment made **8,500 classifications** across two models

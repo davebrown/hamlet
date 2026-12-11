@@ -414,7 +414,7 @@ without retaining provider error text. Fatal configuration failures need repair
 before resuming; repeated retries are not a substitute for that repair.
 
 Reports distinguish active wall throughput (excluding time between invocations)
-from mean provider-request latency (excluding backoff/journaling overhead).
+from provider-request latency distributions (excluding backoff/journaling overhead).
 Active timing also excludes periods when macOS suspends the process.
 Costs are **estimates from actual returned usage and frozen prices**, not local
 zero-cost assumptions or invoices; incomplete/uncertain usage is flagged and
@@ -425,6 +425,68 @@ recorded as unknown rather than invented. Only completed runs append aggregate,
 idempotent rows to the existing evaluation log; no private message IDs are logged.
 Known usage from failed attempts is included once. Reports and log rows explicitly
 warn when unknown attempt charges remain, even if every email was classified.
+
+## Evaluation request latency
+
+Future local and hosted `report.json` summaries persist `timing` fields
+`request_sample_count`, `mean_request_seconds`, `p50_request_seconds`,
+`p95_request_seconds` and `p99_request_seconds`, all durations in **seconds**.
+Each model has its own report; paired reports also summarize each arm separately
+(and each cohort/arm's recorded rows). Local `by_label` summaries use the same
+calculation. No new inference is needed to aggregate recorded `wall_seconds`.
+
+Percentiles use **inclusive linear interpolation (Hyndman–Fan type 7)**: sort
+the `n` observations, locate zero-based rank `(n - 1) * p`, and interpolate
+between its adjacent values, with `p` equal to 0.50, 0.95 or 0.99.
+The mean is the arithmetic mean. Empty samples report count **0** and JSON
+`null` for mean/percentiles; a singleton reports its sole duration for all four.
+Small-sample tail percentiles are descriptive interpolations, not reliable tail
+estimates or latency guarantees. `request_percentile_method` and
+`request_latency_basis` identify the method and timing population in the report.
+
+The population is **one observation per durable message-result row**, not one
+per HTTP attempt and not just correctly classified mail:
+
+- **Local Ollama:** includes valid/invalid outputs and terminal request-error
+  rows. Its existing message timer includes retries, 1/2-second retry backoff
+  and response-label parsing. A message interrupted before its row is durable
+  contributes no sample. Do not pool this retry-inclusive definition with hosted
+  call-only durations.
+- **Hosted and paired:** include invalid or failed responses when a result row
+  exists. A row sums timed provider calls made for that message **within the
+  invocation that persisted it**, including failed retry calls. It excludes
+  retry backoff and journal writes. Earlier invocations' failed calls are not
+  folded into a later resumed row. A terminal failure or interruption with no
+  result row contributes **no latency sample**, not a zero-second observation.
+  Separate attempt timestamps are not precise request durations and are not
+  used to invent missing samples.
+- `request_rows_with_retries` counts rows whose recorded attempt count exceeds
+  one, not independent samples. Hosted `failed_request_attempts` counts retained
+  failure journals, and `journaled_failed_attempts_without_row` counts those
+  whose request index has no result row. These counts overlap retry-bearing
+  rows; **do not add them** to the latency count or sum. Default hosted safe 429
+  retries are not individually journaled; their call times and attempt counts
+  remain in the result row. Resilient hosted and paired failures are journaled.
+  Inspect status, blocked reason and `unresolved_requests`/in-flight markers for
+  interruptions not yet journaled; zero journaled failures does not prove that
+  every attempted request completed.
+- Paired arm failure/cost accounting uses the attempt marker's arm. Cohort/arm
+  summaries describe result rows only; failure journals lacking a cohort remain
+  in the model/arm totals, not attributed to a cohort by guesswork.
+
+These are observed client-side **request-to-response** timings, including
+serialization, network/provider overhead and response processing (plus the
+explicit retry differences above), **not pure model reasoning time**.
+Ollama model/load/token counters remain separate. Nor do these measurements
+cover mail polling, queueing, filtering or delivery: active evaluation wall time
+and end-to-end mail-delivery latency are different measurements.
+
+Completed future hosted runs add a separate latency table to
+[`docs/evaluations.md`](docs/evaluations.md), retaining the original ledger's
+17-column format and run-ID duplicate prevention. Local and paired CLI JSON
+reports expose their distributions without appending to that hosted ledger.
+Historical tables/artifacts are not backfilled or represented as new runs;
+paired offline verification retains support for the original report schema.
 
 ## Opt-in classifier HTML/link experiment
 

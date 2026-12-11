@@ -33,6 +33,33 @@ class PairedTests(unittest.TestCase):
             self.plan, self.root, models=["gpt-6.1-terra"], environment={"TEST_KEY": "secret"},
             **kwargs)
 
+    def test_latency_and_failed_attempts_are_aggregated_separately_per_arm(self):
+        records = [
+            {**self.result, "index": index, "source_index": index // 2, "arm": arm,
+             "cohort": "random", "expected": "ham", "wall_seconds": seconds}
+            for index, (arm, seconds) in enumerate((
+                ("baseline", 1), ("domain_mismatch", 10),
+                ("baseline", 3), ("domain_mismatch", 30)))
+        ]
+        attempts = [{"request": {"index": 4, "arm": "baseline"},
+                     "may_be_billed": False, "result": None}]
+        report = paired.summarize(records, 100, attempts, 6)
+        for arm, expected in (("baseline", (2, 2.9)), ("domain_mismatch", (20, 29))):
+            timing = report["arms"][arm]["timing"]
+            self.assertEqual(timing["request_sample_count"], 2)
+            self.assertEqual(timing["mean_request_seconds"], expected[0])
+            self.assertEqual(timing["p50_request_seconds"], expected[0])
+            self.assertAlmostEqual(timing["p95_request_seconds"], expected[1])
+        self.assertEqual(report["arms"]["baseline"]["failed_request_attempts"], 1)
+        self.assertEqual(
+            report["arms"]["baseline"]["timing"]["journaled_failed_attempts_without_row"], 1)
+        self.assertEqual(report["arms"]["domain_mismatch"]["failed_request_attempts"], 0)
+        self.assertEqual(report["timing"]["request_sample_count"], 4)
+        empty = paired.summarize([], 0, [], 6)
+        for arm in paired.ARMS:
+            self.assertEqual(empty["arms"][arm]["timing"]["request_sample_count"], 0)
+            self.assertIsNone(empty["arms"][arm]["timing"]["p50_request_seconds"])
+
     def test_exact_paired_inputs_alternating_order_private_journals_and_resume(self):
         calls = []
 
@@ -60,6 +87,8 @@ class PairedTests(unittest.TestCase):
         self.assertEqual(report["paired_changes"]["paired_messages"], 2)
         self.assertEqual(report["arms"]["baseline"]["total"], 2)
         self.assertEqual(report["arms"]["domain_mismatch"]["completed"], 2)
+        self.assertEqual(report["arms"]["baseline"]["timing"]["request_sample_count"], 2)
+        self.assertIsNotNone(report["arms"]["domain_mismatch"]["timing"]["p99_request_seconds"])
         for path in (self.root / "runs").glob("paired-*/*.json"):
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
             text = path.read_text()
@@ -229,3 +258,30 @@ class PairedTests(unittest.TestCase):
         self.assertTrue(paired_analysis.repeat_decision(report)["repeat"])
         report["arms"]["domain_mismatch"] = baseline
         self.assertFalse(paired_analysis.repeat_decision(report)["repeat"])
+
+    def test_analysis_preserves_legacy_reports_and_verifies_new_latency_statistics(self):
+        with patch.object(paired.providers, "classify", return_value=self.result):
+            result = self.run_pairs()
+        report = result["reports"]["gpt-6.1-terra"]
+        directory = self.root / "runs" / f'paired-{report["run_id"]}'
+        report_path = directory / "report.json"
+        original = report_path.read_bytes()
+        modified = json.loads(original)
+        modified["arms"]["baseline"]["timing"]["p99_request_seconds"] += 1
+        report_path.write_text(json.dumps(modified))
+        with self.assertRaisesRegex(ValueError, "does not match journals"):
+            paired_analysis.analyze(self.plan, self.root, models=["gpt-6.1-terra"])
+        records = [
+            json.loads(path.read_bytes()) for path in sorted(directory.glob("row-*.json"))]
+        legacy = json.loads(original)
+        legacy.update(paired.summarize(
+            records, legacy["timing"]["wall_seconds"], [], len(records),
+            latency_statistics=False))
+        report_path.write_text(json.dumps(legacy))
+        legacy_bytes = report_path.read_bytes()
+        _, analysis = paired_analysis.analyze(
+            self.plan, self.root, models=["gpt-6.1-terra"])
+        self.assertNotIn(
+            "request_sample_count",
+            analysis["models"]["gpt-6.1-terra"]["rounds"]["1"]["timing"])
+        self.assertEqual(report_path.read_bytes(), legacy_bytes)

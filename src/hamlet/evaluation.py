@@ -56,6 +56,27 @@ def upper_binomial(errors, total, alpha=0.05):
     return (low + high) / 2
 
 
+def request_latency_statistics(seconds):
+    """Summarize recorded message timings using inclusive linear percentiles."""
+    seconds = list(seconds)
+    ordered = sorted(seconds)
+    count = len(ordered)
+    result = {
+        "request_sample_count": count,
+        "mean_request_seconds": sum(seconds) / count if count else None,
+        "request_percentile_method": "linear interpolation at (n - 1) * p (type 7)",
+    }
+    for percentile in (50, 95, 99):
+        value = None
+        if count:
+            position = (count - 1) * percentile / 100
+            lower = math.floor(position)
+            upper = math.ceil(position)
+            value = ordered[lower] + (ordered[upper] - ordered[lower]) * (position - lower)
+        result[f"p{percentile}_request_seconds"] = value
+    return result
+
+
 def summarize(records, wall_seconds, *, input_rate=None, output_rate=None):
     labels = Counter(row["expected"] for row in records)
     confusion = Counter((row["expected"], row["predicted"]) for row in records)
@@ -71,8 +92,7 @@ def summarize(records, wall_seconds, *, input_rate=None, output_rate=None):
         count = len(selected)
         by_label[label] = {
             "messages": count,
-            "mean_request_seconds": (
-                sum(row["wall_seconds"] for row in selected) / count if count else None),
+            **request_latency_statistics(row["wall_seconds"] for row in selected),
             "prompt_tokens": sum(row.get("prompt_eval_count", 0) for row in selected),
             "generated_tokens": sum(row.get("eval_count", 0) for row in selected),
         }
@@ -85,6 +105,12 @@ def summarize(records, wall_seconds, *, input_rate=None, output_rate=None):
         "ham_fpr_one_sided_95_upper": upper_binomial(false_positives, labels["ham"]),
         "spam_recall": recall,
         "timing": {
+            **request_latency_statistics(row["wall_seconds"] for row in records),
+            "request_latency_basis": (
+                "Recorded message wall_seconds, including invalid outputs and request errors; "
+                "includes all retries and retry backoff within the message. "
+                "Interrupted messages without a durable row have no latency sample."),
+            "request_rows_with_retries": sum(row.get("attempts", 1) > 1 for row in records),
             "wall_seconds": wall_seconds,
             "request_wall_seconds": sum(row["wall_seconds"] for row in records),
             "ollama_total_seconds": sum(row.get("total_duration", 0) for row in records) / 1e9,
