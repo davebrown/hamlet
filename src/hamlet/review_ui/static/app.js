@@ -22,6 +22,11 @@ function contextComplete() {
       ![context.vendor_relationship, context.unsubscribed].includes("not-applicable"));
 }
 
+function bodyRequired(label) {
+  return state?.current?.require_body && !bodyLoaded &&
+    !(label === "spam" && state.current.allow_spam_without_body);
+}
+
 async function request(path, data) {
   const options = {headers: {"X-Hamlet-Token": token}, cache: "no-store"};
   if (data !== undefined) {
@@ -39,9 +44,11 @@ function buttons() {
   for (const id of ["ham", "spam", "unsure", "toggle-body"]) {
     $(id).disabled = busy || locked || !state?.current;
   }
-  if ((state?.current?.require_body && !bodyLoaded) ||
-      (state?.current?.require_marketing_context && !contextComplete())) {
-    for (const id of ["ham", "spam", "unsure"]) $(id).disabled = true;
+  for (const label of ["ham", "spam", "unsure"]) {
+    if (bodyRequired(label) ||
+        (state?.current?.require_marketing_context && !contextComplete())) {
+      $(label).disabled = true;
+    }
   }
   $("undo").disabled = busy || locked || !state?.undo_review_id;
   $("review-unsure").disabled = busy || locked || !state?.unsure_count;
@@ -74,7 +81,7 @@ function render(next) {
     "Find neighbors of checked emails" : "Find similar emails";
   $("review-hint").hidden = !["seed-check", "neighbors", "marketing"].includes(queue.kind);
   $("review-hint").textContent = queue.kind === "marketing" ?
-    "Screening suggests possible marketing, not spam. Offers from an existing vendor relationship are generally ham until unsubscribe; unsolicited offers without a relationship or after unsubscribe are spam. Genuine receipts/account notices remain ham; fraud remains spam. Open the body and record what you know; use Unsure when needed." :
+    "Screening suggests possible marketing, not spam. Offers from an existing vendor relationship are generally ham until unsubscribe; unsolicited offers without a relationship or after unsubscribe are spam. Genuine receipts/account notices remain ham; fraud remains spam. Record what you know. Spam can be labeled without opening the body; Ham and Unsure require it." :
     queue.kind === "seed-check" ?
     "Double-check these starting emails. Open each body before labeling. Your new decision supersedes the earlier one; history is preserved." :
     "These emails resemble manually corrected messages. Judge each independently; similarity is not proof. Prior labels and matching examples stay hidden.";
@@ -143,7 +150,7 @@ function load(queueId) {
 }
 
 function decide(label) {
-  if (!state?.current || (state.current.require_body && !bodyLoaded) ||
+  if (!state?.current || bodyRequired(label) ||
       (state.current.require_marketing_context && !contextComplete())) return;
   const item = state.current;
   perform(async () => {

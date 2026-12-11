@@ -389,6 +389,7 @@ class ReviewApp:
                 current = {"position": item["position"],
                            "expected_review_id": next_item["review_id"],
                            "require_body": queue["kind"] in ("seed-check", "marketing"),
+                           "allow_spam_without_body": queue["kind"] == "marketing",
                            "require_marketing_context": queue["kind"] == "marketing",
                            "subject": metadata.get("subject") or "(No subject)",
                            "sender": metadata.get("sender") or "(No sender)",
@@ -439,7 +440,8 @@ class ReviewApp:
                         or (item["kind"] == "unsure" and previous["label"] != "unsure")
                         or previous["id"] != baseline.get(item["sha256"])):
                     raise Conflict("Only pinned, pending re-reviews can be superseded here.")
-            if item["kind"] in ("seed-check", "marketing") and not item["body_opened"]:
+            if (item["kind"] == "seed-check"
+                    or (item["kind"] == "marketing" and label != "spam")) and not item["body_opened"]:
                 raise ValueError("Open the body before reviewing this email")
             provenance = {"source": "local-review-ui", "queue_id": queue_id,
                           "body_opened": bool(item["body_opened"]), "note": note}
