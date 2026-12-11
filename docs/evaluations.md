@@ -1,6 +1,6 @@
 # Evaluation results
 
-## Current status - 2026-12-06
+## Current status - 2026-12-10
 
 - **Sol baseline leads the single-model development comparison**, but no
   classifier is release-qualified. Requiring both Terra and Sol to say spam
@@ -10,10 +10,11 @@
 - **HTML/link formatting remains experimental.** A small pilot fixed one
   HTML-placeholder case but established no general or link-only benefit.
   The current v3.2 formatter has passed an offline audit, not a cloud evaluation.
-- **Policy alignment comes first:** legitimate unwanted promotion is ham.
-  Historical `spam-v1` instructions call unsolicited bulk advertising spam;
-  neither those instructions nor existing labels are automatically aligned
-  with the clarified policy.
+- **Policy alignment comes first:** vendor offers are generally ham with an
+  existing relationship until unsubscribe; unsolicited offers without one, or
+  after unsubscribe, are spam. Historical prompts and labels are not
+  automatically aligned. A development-only marketing review queue captures
+  recipient context; no predictions or historical scores have been changed.
 
 These are development findings, not population performance estimates or release
 evidence. The [acceptance protocol](acceptance-protocol.md) remains an unlocked,

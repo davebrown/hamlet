@@ -113,7 +113,8 @@ def create_server(app, port=8765):
                 if self.path == "/api/decision":
                     queue_id, position = self.item_arguments(data)
                     app.decide(queue_id, position, data.get("label"), data.get("note", ""),
-                               expected_review_id=data.get("expected_review_id"))
+                               expected_review_id=data.get("expected_review_id"),
+                               marketing_context=data.get("marketing_context"))
                 elif self.path == "/api/review-unsure":
                     queue_id = app.review_unsure(data.get("queue_id"))
                 elif self.path == "/api/find-similar":

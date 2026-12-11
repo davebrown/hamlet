@@ -6,6 +6,21 @@ let state = null;
 let busy = false;
 let bodyLoaded = false;
 let locked = false;
+const contextFields = {
+  commercial_offer: "commercial-offer", vendor_relationship: "vendor-relationship",
+  unsubscribed: "unsubscribed",
+};
+
+function marketingContext() {
+  return Object.fromEntries(Object.entries(contextFields).map(([key, id]) => [key, $(id).value]));
+}
+
+function contextComplete() {
+  const context = marketingContext();
+  return Object.values(context).every(Boolean) &&
+    (context.commercial_offer === "no" ||
+      ![context.vendor_relationship, context.unsubscribed].includes("not-applicable"));
+}
 
 async function request(path, data) {
   const options = {headers: {"X-Hamlet-Token": token}, cache: "no-store"};
@@ -24,13 +39,16 @@ function buttons() {
   for (const id of ["ham", "spam", "unsure", "toggle-body"]) {
     $(id).disabled = busy || locked || !state?.current;
   }
-  if (state?.current?.require_body && !bodyLoaded) {
+  if ((state?.current?.require_body && !bodyLoaded) ||
+      (state?.current?.require_marketing_context && !contextComplete())) {
     for (const id of ["ham", "spam", "unsure"]) $(id).disabled = true;
   }
   $("undo").disabled = busy || locked || !state?.undo_review_id;
   $("review-unsure").disabled = busy || locked || !state?.unsure_count;
   const queue = state?.queues.find((entry) => entry.id === state.selected);
-  $("find-similar").disabled = busy || locked || !queue?.total || queue.done !== queue.total;
+  $("find-similar").disabled = busy || locked || queue?.kind === "marketing" ||
+    !queue?.total || queue.done !== queue.total;
+  for (const id of Object.values(contextFields)) $(id).disabled = busy || locked;
   for (const button of $("queues").querySelectorAll("button")) button.disabled = busy || locked;
 }
 
@@ -48,12 +66,16 @@ function render(next) {
   $("alternative-panel").open = false;
   $("note").value = "";
   $("note-details").open = false;
+  $("marketing-context").hidden = !state.current?.require_marketing_context;
+  for (const id of Object.values(contextFields)) $(id).value = "";
   const queue = state.queues.find((entry) => entry.id === state.selected);
   $("queue-title").textContent = queue.name;
   $("find-similar").textContent = queue.kind === "seed-check" ?
     "Find neighbors of checked emails" : "Find similar emails";
-  $("review-hint").hidden = !["seed-check", "neighbors"].includes(queue.kind);
-  $("review-hint").textContent = queue.kind === "seed-check" ?
+  $("review-hint").hidden = !["seed-check", "neighbors", "marketing"].includes(queue.kind);
+  $("review-hint").textContent = queue.kind === "marketing" ?
+    "Screening suggests possible marketing, not spam. Offers from an existing vendor relationship are generally ham until unsubscribe; unsolicited offers without a relationship or after unsubscribe are spam. Genuine receipts/account notices remain ham; fraud remains spam. Open the body and record what you know; use Unsure when needed." :
+    queue.kind === "seed-check" ?
     "Double-check these starting emails. Open each body before labeling. Your new decision supersedes the earlier one; history is preserved." :
     "These emails resemble manually corrected messages. Judge each independently; similarity is not proof. Prior labels and matching examples stay hidden.";
   $("progress-text").textContent = `${queue.done} of ${queue.total} reviewed`;
@@ -121,12 +143,14 @@ function load(queueId) {
 }
 
 function decide(label) {
-  if (!state?.current || (state.current.require_body && !bodyLoaded)) return;
+  if (!state?.current || (state.current.require_body && !bodyLoaded) ||
+      (state.current.require_marketing_context && !contextComplete())) return;
   const item = state.current;
   perform(async () => {
     render(await request("/api/decision", {
       queue_id: state.selected, position: item.position, label,
       note: $("note").value, expected_review_id: item.expected_review_id,
+      marketing_context: item.require_marketing_context ? marketingContext() : undefined,
     }));
   }, `Saved as ${label}.`, true);
 }
@@ -159,6 +183,7 @@ function toggleBody() {
 }
 
 for (const label of ["ham", "spam", "unsure"]) $(label).addEventListener("click", () => decide(label));
+for (const id of Object.values(contextFields)) $(id).addEventListener("change", buttons);
 $("undo").addEventListener("click", undo);
 $("review-unsure").addEventListener("click", () => perform(async () => {
   render(await request("/api/review-unsure", {queue_id: state.selected}));

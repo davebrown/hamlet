@@ -2,7 +2,7 @@
   "kind": "hamlet-acceptance-lock-template-v1",
   "status": "draft-not-authorized",
   "protocol_version": "hamlet-acceptance-protocol-v1",
-  "classification_policy_version": "hamlet-label-policy-v2-legitimate-promotion-ham",
+  "classification_policy_version": "hamlet-label-policy-v3-vendor-relationship-permission",
   "pre_exposure_owner_approval": null,
   "pre_inference_owner_approval": null,
   "user_scope": null,

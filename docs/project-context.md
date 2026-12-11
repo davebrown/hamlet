@@ -66,17 +66,27 @@ create independent evidence.
 
 ## Corpus and label semantics
 
-**Classification-policy clarification, 2026-12-06:** legitimate promotional mail
-is **ham even when unwanted**. Being unsolicited, commercial, irrelevant, or
-not explicitly subscribed to is not by itself grounds for a spam label. Fraud,
-phishing, impersonation, deceptive or malicious campaigns remain spam. A sender's claim
-of legitimacy or subscription is not proof; a different mailing/tracking domain
-alone is not proof of fraud. Human uncertainty stays unresolved until adjudicated,
-rather than being silently converted into either gold label.
+**Classification-policy clarification, 2026-12-10:**
+`hamlet-label-policy-v3-vendor-relationship-permission` distinguishes promotional
+mail using the recipient's relationship and permission at the message date:
 
-This supersedes a consent-only interpretation of promotional spam. It does not
-automatically relabel archived reviews. The frozen `spam-v1` prompt still calls
-unsolicited bulk advertising spam, so it is **not policy-aligned by declaration**.
+- Offers from a vendor with an existing relationship, such as a prior purchase,
+  are generally ham until the recipient unsubscribes.
+- Unsolicited offers without a relationship, and further offers after
+  unsubscribing, are spam even when sent by a genuine business.
+- Legitimate receipts, order updates and account notices remain ham after
+  unsubscribing from marketing. Phishing, impersonation, fraud and deceptive or
+  malicious campaigns remain spam regardless of a claimed relationship.
+
+This supersedes the December 6 interpretation that all legitimate promotion was
+ham. A sender's claim of a relationship or subscription is not proof, and a
+different mailing/tracking domain alone is not proof of fraud. Missing recipient
+context stays unknown, not automatically "no relationship"; human uncertainty
+remains unresolved. An email-only classifier may lack the context needed to
+make these distinctions.
+
+No archived reviews are automatically relabeled. The frozen `spam-v1` prompt and
+old label snapshots are **not policy-aligned by declaration**.
 Existing prompts, labels and results retain their original identities. Before
 policy-aligned evaluation or acceptance, reconcile relevant development labels
 through human review and introduce an explicitly versioned prompt change;

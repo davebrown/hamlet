@@ -46,6 +46,28 @@
           <dt>Reply-To</dt><dd id="reply-to" dir="auto"></dd>
           <dt>Date</dt><dd id="date"></dd>
         </dl>
+        <fieldset id="marketing-context" hidden>
+          <legend>Marketing review context</legend>
+          <p class="body-notice">Use your knowledge as of this message's date, not just sender claims.
+            Unknown does not mean no relationship. These answers do not choose the final label.</p>
+          <label for="commercial-offer">Is this a commercial solicitation or marketing offer?</label>
+          <select id="commercial-offer">
+            <option value="">Choose...</option><option value="yes">Yes</option>
+            <option value="no">No</option><option value="unclear">Unclear</option>
+          </select>
+          <label for="vendor-relationship">Did you already have a relationship with this vendor?</label>
+          <select id="vendor-relationship">
+            <option value="">Choose...</option><option value="yes">Yes</option>
+            <option value="no">No</option><option value="unknown">Unknown / do not remember</option>
+            <option value="not-applicable">Not applicable (not a marketing offer)</option>
+          </select>
+          <label for="unsubscribed">Had you already unsubscribed from these offers?</label>
+          <select id="unsubscribed">
+            <option value="">Choose...</option><option value="yes">Yes</option>
+            <option value="no">No</option><option value="unknown">Unknown / do not remember</option>
+            <option value="not-applicable">Not applicable (not a marketing offer)</option>
+          </select>
+        </fieldset>
         <div class="actions">
           <button id="spam" class="decision spam">Spam <kbd>S</kbd></button>
           <button id="ham" class="decision ham">Ham <kbd>H</kbd></button>

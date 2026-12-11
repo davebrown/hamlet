@@ -4,8 +4,9 @@
 
 This is a **final exam for one fixed classifier**, not another tuning exercise:
 
-1. **Agree on labels.** Legitimate unwanted promotion is ham. Align the
-   development labels and prompt with that rule first.
+1. **Align labels and prompt.** Vendor offers are generally ham with an existing
+   relationship until unsubscribe; unsolicited offers without one, or after
+   unsubscribe, are spam. Reconcile development evidence with that rule first.
 2. **Freeze the classifier.** Pin the model, prompt, formatter, decision logic
    and failure handling.
 3. **Choose representative untouched mail.** Proposed targets are **3,000 ham
@@ -42,22 +43,30 @@ phase. No acceptance executor consumes this draft today.
 
 ## 1. Classification policy
 
-Use policy **`hamlet-label-policy-v2-legitimate-promotion-ham`**:
+Use policy **`hamlet-label-policy-v3-vendor-relationship-permission`**, clarified
+2026-12-10:
 
-- Legitimate personal, transactional, administrative and promotional mail is ham.
-  **Legitimate promotion remains ham even when unsolicited, unwanted, irrelevant,
-  or not explicitly subscribed to.** Consent or recipient interest is
-  not the dividing line between ham and spam.
+- Legitimate personal, transactional and administrative mail is ham.
+- Promotional offers from a vendor with an existing relationship, such as a
+  prior purchase, are generally ham until unsubscribe. Unsolicited offers with
+  no relationship, and offers continuing after unsubscribe, are spam even from
+  a genuine business. Evaluate relationship/permission at the message date.
+- Unsubscribing from marketing does not make legitimate receipts, order updates
+  or account notices spam.
 - Phishing, impersonation, fraud, deceptive or malicious campaigns are spam.
-  Calling something an offer, a subscription or a genuine company is not proof
-  of legitimacy. A third-party sending, reply-handling or tracking domain alone
-  is not proof of deception.
+  Sender claims do not prove a relationship or subscription. A third-party
+  sending, reply-handling or tracking domain alone is not proof of deception.
 - Human uncertainty is `unsure` until adjudicated with available recipient
   context. Do not invent authenticity or relabel by model agreement. Do not open
   links, execute HTML, or open attachments just to produce a binary label.
 
-Historical `spam-v1` calls unsolicited bulk advertising spam. Its prompt and
-the old human-label snapshots are **not automatically aligned** with this rule.
+This supersedes the December 6 interpretation that all legitimate promotion is
+ham. Missing relationship/unsubscribe context is unknown, not automatically no
+relationship. Record recipient context explicitly; do not assume an email-only
+classifier has access to it.
+
+Historical `spam-v1` and the old human-label snapshots are **not automatically
+aligned** with this rule.
 Reconcile relevant development examples through explicit human review, preserve
 the append-only history, and validate an independently versioned policy-aligned
 prompt before selecting a candidate. Do not change prompt and formatter together
@@ -214,7 +223,7 @@ qualification is not authorization to change production mail routing.
 
 ## 7. Current lock blockers
 
-The legitimate-promotion rule is agreed; the following are not completed:
+The relationship/permission policy is agreed; the following are not completed:
 policy-certified development labels and a policy-aligned prompt; selection of a
 production candidate and failure/escalation behavior; a defensible
 representative/dependence-aware sample and CI design; critical-set approval;

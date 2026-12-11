@@ -105,10 +105,12 @@ class ReviewApp:
                 source, effective = sample["sha256"], sample["effective_sha256"]
                 if sample["account"] != account or source in seen:
                     continue
-                if kind in ("unsure", "seed-check"):
+                if kind in ("unsure", "seed-check", "marketing"):
                     previous = self._latest(db, account, source)
                     if (previous is None or (kind == "unsure" and previous["label"] != "unsure")
                             or previous["id"] != parameters["review_ids"].get(source)):
+                        if kind == "marketing":
+                            raise Conflict("Marketing review changed during queue preparation.")
                         continue
                 elif source in reviewed:
                     continue
@@ -116,6 +118,8 @@ class ReviewApp:
                     raise ValueError("Queue refers to an unknown corpus message")
                 if sample.get("normalization_status") not in ("unchanged", "unwrapped"):
                     continue
+                if kind == "marketing" and sample.get("partition") != "development":
+                    raise ValueError("Marketing review must stay in the development partition")
                 seen.add(source)
                 eligible.append(sample)
             if kind == "random":
@@ -141,6 +145,8 @@ class ReviewApp:
             raise ValueError("Invalid review queue")
         state = self.state(queue_id)
         selected = next(queue for queue in state["queues"] if queue["id"] == queue_id)
+        if selected["kind"] == "marketing":
+            raise ValueError("Marketing review does not create neighbor queues")
         if selected["done"] != selected["total"]:
             raise ValueError("Finish this queue before finding similar messages")
         with self.connection() as db:
@@ -206,7 +212,7 @@ class ReviewApp:
             raise ValueError("Invalid review queue")
         with self.connection() as db:
             queue = db.execute(
-                "SELECT account FROM review_ui_queues WHERE id=?", (queue_id,)).fetchone()
+                "SELECT * FROM review_ui_queues WHERE id=?", (queue_id,)).fetchone()
             if queue is None:
                 raise ValueError("Unknown review queue")
             rows = db.execute("""
@@ -215,9 +221,10 @@ class ReviewApp:
                 JOIN active_reviews r ON r.id=(
                     SELECT MAX(r2.id) FROM active_reviews r2
                     WHERE r2.account=q.account AND r2.sha256=i.sha256)
-                WHERE q.account=? AND r.label='unsure'
+                WHERE q.account=? AND r.label='unsure' AND (? IS NULL OR q.id=?)
                 ORDER BY q.created_at,q.id,i.position
-            """, (queue["account"],)).fetchall()
+            """, (queue["account"],
+                  queue_id if queue["kind"] == "marketing" else None, queue_id)).fetchall()
         if not rows:
             return queue_id
         samples = []
@@ -227,6 +234,13 @@ class ReviewApp:
                 continue
             samples.append({**dict(row), "account": queue["account"]})
             review_ids[row["sha256"]] = row["review_id"]
+        if queue["kind"] == "marketing":
+            parameters = json.loads(queue["parameters"])
+            for sample in samples:
+                sample["partition"] = "development"
+            return self.add_queue(
+                "Marketing offers - unsure re-review", "marketing", queue["account"], samples,
+                {**parameters, "review_ids": review_ids, "rereview_of": queue_id})
         return self.add_queue("Unsure re-review", "unsure", queue["account"], samples,
                               {"review_ids": review_ids})
 
@@ -321,10 +335,10 @@ class ReviewApp:
                     WHERE i.queue_id=? ORDER BY i.position
                 """, (queue["account"], queue["id"]))]
                 baseline = (json.loads(queue["parameters"])["review_ids"]
-                            if queue["kind"] in ("unsure", "seed-check") else {})
+                            if queue["kind"] in ("unsure", "seed-check", "marketing") else {})
                 for row in items:
                     row["pending"] = (row["review_id"] is None
-                                      or (queue["kind"] in ("unsure", "seed-check")
+                                      or (queue["kind"] in ("unsure", "seed-check", "marketing")
                                           and row["review_id"] == baseline[row["sha256"]]))
                     if row["label"] == "unsure":
                         unsure_sources.add((queue["account"], row["sha256"]))
@@ -374,13 +388,18 @@ class ReviewApp:
                     address_headers[field] = value or ("" if name == "Reply-To" else f"(No {name} header)")
                 current = {"position": item["position"],
                            "expected_review_id": next_item["review_id"],
-                           "require_body": queue["kind"] == "seed-check",
+                           "require_body": queue["kind"] in ("seed-check", "marketing"),
+                           "require_marketing_context": queue["kind"] == "marketing",
                            "subject": metadata.get("subject") or "(No subject)",
                            "sender": metadata.get("sender") or "(No sender)",
                            **address_headers,
                            "date": metadata.get("header_date") or "(No date)"}
+            unsure_count = sum(
+                account == queue["account"] and (queue["kind"] != "marketing"
+                                                or source in {item["sha256"] for item in items})
+                for account, source in unsure_sources)
             return {"queues": queues, "selected": queue["id"], "current": current,
-                    "unsure_count": sum(account == queue["account"] for account, _ in unsure_sources),
+                    "unsure_count": unsure_count,
                     "undo_review_id": undo[0] if undo else None}
 
     def _message_bytes(self, item):
@@ -402,7 +421,8 @@ class ReviewApp:
                        (queue_id, position))
             return result
 
-    def decide(self, queue_id, position, label, note="", expected_review_id=None):
+    def decide(self, queue_id, position, label, note="", expected_review_id=None,
+               marketing_context=None):
         if label not in ("ham", "spam", "unsure") or not isinstance(note, str) or len(note) > 2000:
             raise ValueError("Invalid review decision")
         if expected_review_id is not None and type(expected_review_id) is not int:
@@ -415,14 +435,19 @@ class ReviewApp:
                 raise Conflict("This message was reviewed elsewhere; refresh before continuing.")
             if previous is not None:
                 baseline = json.loads(item["parameters"]).get("review_ids", {})
-                if (item["kind"] not in ("unsure", "seed-check")
+                if (item["kind"] not in ("unsure", "seed-check", "marketing")
                         or (item["kind"] == "unsure" and previous["label"] != "unsure")
                         or previous["id"] != baseline.get(item["sha256"])):
                     raise Conflict("Only pinned, pending re-reviews can be superseded here.")
-            if item["kind"] == "seed-check" and not item["body_opened"]:
-                raise ValueError("Open the body before double-checking a starting email")
+            if item["kind"] in ("seed-check", "marketing") and not item["body_opened"]:
+                raise ValueError("Open the body before reviewing this email")
             provenance = {"source": "local-review-ui", "queue_id": queue_id,
                           "body_opened": bool(item["body_opened"]), "note": note}
+            if item["kind"] == "marketing":
+                from ..marketing_review import POLICY_VERSION, validate_context
+
+                provenance["marketing_context"] = validate_context(marketing_context)
+                provenance["classification_policy_version"] = POLICY_VERSION
             if previous is not None:
                 provenance["supersedes_review_id"] = previous["id"]
             review_id = db.execute(

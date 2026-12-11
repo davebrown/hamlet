@@ -544,8 +544,8 @@ relabel messages, score recall, authorize inference or certify that old labels
 or the frozen historical prompt satisfy a later classification policy.
 
 See the [acceptance protocol](docs/acceptance-protocol.md) and its non-executable
-lock template for the separate release process. The clarified legitimate-unwanted
-promotion policy is recorded in [project context](docs/project-context.md);
+lock template for the separate release process. The clarified vendor-relationship
+and unsubscribe policy is recorded in [project context](docs/project-context.md);
 historical labels/prompts are not silently migrated.
 
 ## Local review workbench
@@ -574,6 +574,52 @@ partition stays out of the random queue. These are development audit queues, not
 representative final-release evidence. Sampling is over distinct source messages;
 campaign independence and representative stratified auditing remain future work.
 Known ambiguous/limited extractions are not silently included.
+
+### Marketing-offer policy review
+
+Screen the existing frozen reviewed-development cohort, with no network or model
+calls, and optionally create a separate persistent review queue:
+
+```sh
+.venv/bin/python -m hamlet.marketing_review \
+  --data-root ~/hamlet-data \
+  --source-plan ~/hamlet-data/runs/domain-mismatch-PLAN_SHA/plan.json \
+  --create-queue
+```
+
+Omit `--create-queue` for a report only; use `--account ACCOUNT` for a multi-account
+plan. The command verifies frozen development membership, full acceptance-alias
+exclusions and effective archive hashes before screening. It checks both bounded
+inline text alternatives for English offer wording, calls to action and list or
+opt-out text, plus `List-Unsubscribe`/`List-Id` headers. Any signal selects a
+candidate; offer/action matches precede list-only matches. Attachments and remote
+content are not opened.
+
+This broad retrieval includes newsletters and transactional false positives and
+can miss marketing without these signals. It neither labels messages nor proves
+legitimacy, relationship or unsubscribe history. Nonselected messages are not
+certified policy-aligned; separate spot-checking remains useful. Private
+`runs/marketing-review-*/report.json` files freeze identities, screening reasons,
+ordering, counts and implementation provenance, without copying message content.
+
+Choose **Marketing offers - relationship review** in the workbench. Open each
+body, answer whether it is a marketing offer, whether you already had a vendor
+relationship and whether you had already unsubscribed **at that message's date**,
+then select ham, spam or unsure. Unknown is explicit; not applicable is available
+for non-offers. Questions never choose a label automatically, and previous labels,
+predictions and matching reasons remain hidden. Use **Review unsure** from this
+queue to retain the contextual questions on another pass.
+
+The queue pins existing reviews and appends new decisions with structured
+`marketing_context`, the classification-policy version and superseded review ID
+in private review provenance. Undo retains history. Rerunning the same selection
+resumes its queue instead of resetting progress or creating another labeling
+pass; other queues and frozen evaluation artifacts are not replaced. This queue
+does not launch neighbor discovery. The historical classifier prompt remains
+unchanged; recipient context still needs an explicit classifier-input design
+before a policy-aligned evaluation can claim to use it.
+
+### Reviewing and resuming
 
 Review the subject, actual sender header and date. **H** marks ham, **S** marks
 spam, **U** records unsure, **Space** opens the body, and **Backspace** undoes a

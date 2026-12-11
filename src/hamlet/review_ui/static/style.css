@@ -9,10 +9,10 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
-button, textarea { font: inherit; }
+button, textarea, select { font: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: default; opacity: .5; }
-button:focus-visible, summary:focus-visible, textarea:focus-visible { outline: 3px solid #9bbf97; outline-offset: 4px; }
+button:focus-visible, summary:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid #9bbf97; outline-offset: 4px; }
 .topbar { display: flex; justify-content: space-between; align-items: center; padding: 22px 4%; border-bottom: 1px solid var(--line); background: white; }
 .wordmark { font: 700 30px Georgia, serif; letter-spacing: -1px; }
 .section-label { margin-left: 24px; padding-left: 24px; border-left: 1px solid var(--line); color: var(--muted); font-size: 14px; }
@@ -55,6 +55,9 @@ kbd { font: 11px system-ui, sans-serif; border: 1px solid currentColor; border-r
 summary { cursor: pointer; font-size: 12px; color: var(--muted); padding: 8px 0; }
 label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0; }
 textarea { display: block; width: 100%; resize: vertical; border: 1px solid var(--line); border-radius: 6px; padding: 12px; font-size: 13px; }
+fieldset { margin: 24px 0 0; border: 1px solid var(--line); border-radius: 6px; padding: 14px; }
+legend { font-size: 13px; color: var(--green); }
+select { display: block; width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 4px; font-size: 13px; background: white; }
 #body-panel { margin-top: 20px; border-top: 1px solid var(--line); }
 .body-notice, #body-warnings, .footer-note { color: var(--muted); font-size: 12px; }
 #body-warnings { color: #8e6530; }
