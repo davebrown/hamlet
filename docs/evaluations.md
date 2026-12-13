@@ -5,6 +5,7 @@
 - **Sol beats SpamAssassin on development mail**, and a cascade behind
   SpamAssassin keeps that while cutting model calls. Development ham is almost
   all pre-2025, so ham error rates on recent mail are still unmeasured.
+- **Keep the 4,000-character input cap:** 16k and 32k showed no benefit.
 - **Sol baseline leads the single-model development comparison**, but no
   classifier is release-qualified. Requiring both Terra and Sol to say spam
   avoids the observed ham errors while missing fourteen spam messages Sol catches.
@@ -23,6 +24,30 @@ These are development findings, not population performance estimates or release
 evidence. The [acceptance protocol](acceptance-protocol.md) remains an unlocked,
 unauthorized draft; its sampling design, candidate and operational limits still
 need decisions. No reserved acceptance mail has been selected or opened.
+
+## Input cap: 4k vs 16k vs 32k - 2026-12-13
+
+Paired run on the 451 reviewed development messages (354 ham / 97 spam) whose
+input changes above 4,000 characters; the other 1,674 would send identical
+text. spam-v1 prompt, `email-text-v2` extraction and settings fixed; cap order
+rotated per message. Labels are latest human reviews. See
+[#16](https://github.com/davebrown/hamlet/issues/16).
+
+| Model / cap | Ham FP | Spam caught | Input tokens/request | Fee | p50 / p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sol 4k | 0 | 95 | 1,318 | $1.23 | 0.88 / 1.10 s |
+| Sol 16k | 1 | 95 | 2,906 | $2.66 | 0.89 / 1.14 s |
+| Sol 32k | 1 | 95 | 3,508 | $3.20 | 0.89 / 1.15 s |
+| Terra 4k | 0 | 91 | 1,318 | $0.61 | 0.93 / 1.25 s |
+| Terra 16k | 0 | 92 | 2,906 | $1.33 | 0.95 / 1.29 s |
+| Terra 32k | 0 | 92 | 3,508 | $1.60 | 0.94 / 1.25 s |
+
+- **No benefit from longer inputs.** Each model changed one prediction, which is
+  the same as the repeat-4k noise (one flip per model against saved predictions).
+  Sol's new ham error is the same message at 16k and 32k.
+- **Decision:** keep the 4,000-character cap for prompt v2.
+- Total fees **$10.64** ($7.10 Sol, $3.55 Terra), about 25% over the $8.49
+  estimate; zero failed requests or retries.
 
 ## SpamAssassin baseline and cascade simulation - 2026-12-12
 

@@ -502,6 +502,19 @@ Prints a summary table and writes a frozen report to
 `runs/sa-baseline-<sha256>.json`. `--run NAME=RUN_DIR` overrides the default
 Sol/Terra runs.
 
+## Input cap sweep (paid, opt-in)
+
+Compares 4k/16k/32k input caps on reviewed development messages whose input
+changes above 4k. `prepare` is offline; `run --execute` makes paid requests.
+
+```sh
+.venv/bin/python -m hamlet.cap_sweep prepare <domain-mismatch plan.json>
+.venv/bin/python -m hamlet.cap_sweep run <plan_dir> --model gpt-6.2-sol --max-cost-usd 8 --execute
+```
+
+Without `--execute`, `run` prints an estimate. Runs journal each row, resume
+safely and stop on ambiguous failures, like the paired runner.
+
 ## Opt-in classifier HTML/link experiment
 
 `hamlet.experimental_inputs.render_email` implements
