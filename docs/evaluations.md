@@ -34,7 +34,7 @@ call-to-action signals, were re-reviewed with recipient context recorded.
   random-audit messages, so the class totals stay 1,065 ham and 935 spam.
 - **Context:**
   - 234 commercial offers with no relationship were labeled spam.
-  - 37 offers with a relationship were labeled ham.
+  - 36 offers with a relationship, and 1 with an unknown one, were labeled ham.
   - 143 were not commercial offers and were labeled ham.
   - Zero messages were marked as arriving after an unsubscribe, so the
     after-unsubscribe rule has not been exercised.
