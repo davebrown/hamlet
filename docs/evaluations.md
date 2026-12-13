@@ -46,10 +46,10 @@ call-to-action signals, were re-reviewed with recipient context recorded.
   - Requiring both models to say spam, with SA>=10 spam, also went from 0
     to 1 ham error.
 - **Random 100 of the other 687 candidates**, the weaker ones matched only on
-  list or unsubscribe text: 1 label changed, ham to spam. Both models call that
-  email ham, so spam caught drops by one, to 920 of 936 for Sol. Stopping there
-  as planned. The one-sided 95% upper bound on the change rate in the 587
-  unreviewed candidates is 4.7%.
+  list or unsubscribe text: no labels changed. One email was first marked
+  spam despite a relationship and no unsubscribe; on recheck it is ham, as
+  before. Stopping there as planned. The one-sided 95% upper bound on the
+  change rate in the 587 unreviewed candidates is 3.0%.
 
 ## Input cap: 4k vs 16k vs 32k - 2026-12-13
 
