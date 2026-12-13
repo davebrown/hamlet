@@ -4,9 +4,9 @@ This is the durable background and working agreement for the project, distilled
 from the initial evaluation-design discussion and subsequent implementation.
 Update it when goals or policies change, and distinguish implemented behavior
 from proposed work. Baseline status is as of 2026-11-26; label policy was
-clarified on 2026-12-06 as noted below.
+clarified on 2026-12-10 as noted below.
 
-The [README](../README.md) covers setup, commands, and implementation details.
+The [development guide](../DEVELOPMENT.md) covers setup, commands, and implementation details.
 The [evaluation log](evaluations.md) records completed experiments. Private
 corpus manifests, detailed results, and provenance remain outside this repository.
 
