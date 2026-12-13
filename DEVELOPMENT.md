@@ -515,6 +515,23 @@ changes above 4k. `prepare` is offline; `run --execute` makes paid requests.
 Without `--execute`, `run` prints an estimate. Runs journal each row, resume
 safely and stop on ambiguous failures, like the paired runner.
 
+## Prompt v2 comparison (paid, opt-in)
+
+`spam-v2` (`src/hamlet/prompt_v2.py`) follows label policy v3 and returns
+`{"label":"ham|spam","score":0-100}`; spam exactly when the score is 50 or more.
+Parsing is strict: any other shape counts as invalid. The comparison sends spam-v1
+and spam-v2 the same frozen 4,000-character inputs, alternating which goes first,
+with labels from the latest human reviews:
+
+```sh
+.venv/bin/python -m hamlet.prompt_compare prepare runs/domain-mismatch-PLAN_SHA/plan.json
+.venv/bin/python -m hamlet.prompt_compare run runs/prompt-compare-SHA \
+  --model gpt-6.2-sol --max-cost-usd 11 --execute
+```
+
+Without `--execute`, `run` prints an estimate. The report gives per-prompt
+results, paired changes, and ham errors and spam caught at score thresholds.
+
 ## Opt-in classifier HTML/link experiment
 
 `hamlet.experimental_inputs.render_email` implements
