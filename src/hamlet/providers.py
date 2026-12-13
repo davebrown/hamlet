@@ -143,6 +143,24 @@ def _label(text):
     return "invalid"
 
 
+def _label_score(text):
+    """Strict {"label","score"}: integer 0-100, spam exactly when score >= 50."""
+    try:
+        parsed = _json(text)
+    except (ValueError, TypeError, RecursionError):
+        return "invalid", None
+    if not (isinstance(parsed, dict) and set(parsed) == {"label", "score"}):
+        return "invalid", None
+    label, score = parsed["label"], parsed["score"]
+    if (label not in ("ham", "spam") or type(score) is not int or not 0 <= score <= 100
+            or (label == "spam") != (score >= 50)):
+        return "invalid", None
+    return label, score
+
+
+OUTPUTS = ("label", "label_score")
+
+
 def _usage(model, payload):
     spec = MODEL_SPECS[model]
     usage = _mapping(payload.get("usage"))
@@ -198,7 +216,7 @@ def _usage(model, payload):
             "cost_is_lower_bound": not bool(complete)}
 
 
-def _result(model, payload):
+def _result(model, payload, output_format="label"):
     spec = MODEL_SPECS[model]
     result = _usage(model, payload)
     returned = payload.get("model")
@@ -246,8 +264,13 @@ def _result(model, payload):
                         texts.append(block["text"])
                     else:
                         valid = False
-    result.update(predicted=(_label(texts[0]) if valid and len(texts) == 1
-                             and result["usage_complete"] else "invalid"),
+    usable = valid and len(texts) == 1 and result["usage_complete"]
+    if output_format == "label_score":
+        predicted, score = _label_score(texts[0]) if usable else ("invalid", None)
+        result["score"] = score
+    else:
+        predicted = _label(texts[0]) if usable else "invalid"
+    result.update(predicted=predicted,
                   provider=spec["provider"], returned_model=returned, stop_reason=reason,
                   truncated=reason in ("max_tokens", "incomplete", "model_context_window_exceeded"))
     if returned is None:
@@ -255,7 +278,7 @@ def _result(model, payload):
     return result
 
 
-def classify(model, system, user, environment):
+def classify(model, system, user, environment, *, output="label"):
     """Make one HTTPS request using keys only from the supplied environment.
 
     No retries, redirects, proxy settings, custom endpoints, SDK persistence, or
@@ -264,7 +287,7 @@ def classify(model, system, user, environment):
     """
     if not isinstance(model, str) or model not in MODEL_SPECS:
         raise ProviderError("unsupported_model")
-    if not isinstance(environment, Mapping):
+    if not isinstance(environment, Mapping) or output not in OUTPUTS:
         raise ProviderError("invalid_request")
     spec = MODEL_SPECS[model]
     key_name = "ANTHROPIC_API_KEY" if spec["provider"] == "anthropic" else "OPENAI_API_KEY"
@@ -317,8 +340,9 @@ def classify(model, system, user, environment):
                             and not any(marker in value for value in codes
                                         for marker in ("quota", "billing", "payment", "credit")))
             if isinstance(payload, dict) and isinstance(payload.get("usage"), dict):
-                safe_result = _result(model, payload)
+                safe_result = _result(model, payload, output)
                 safe_result["predicted"] = "invalid"
+                safe_result.pop("score", None)
         except (OSError, ValueError, TypeError, RecursionError, http.client.HTTPException):
             pass
         finally:
@@ -347,4 +371,4 @@ def classify(model, system, user, environment):
         raise ProviderError("invalid_response", ambiguous=True) from None
     if not isinstance(payload, dict):
         raise ProviderError("invalid_response", ambiguous=True)
-    return _result(model, payload)
+    return _result(model, payload, output)

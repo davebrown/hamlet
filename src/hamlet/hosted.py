@@ -134,6 +134,9 @@ def _safe_result(result):
             safe[name] = value
     safe["predicted"] = (
         result.get("predicted") if result.get("predicted") in ("ham", "spam") else "invalid")
+    score = result.get("score")
+    if type(score) is int and 0 <= score <= 100 and safe["predicted"] != "invalid":
+        safe["score"] = score
     return safe
 
 

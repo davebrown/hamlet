@@ -147,9 +147,18 @@ def evaluate(directory, root, model, *, environment, max_cost_usd):
     root = Path(root).expanduser().resolve()
     directory = private_path(root, directory)
     plan, items = load(directory)
-    requests = schedule(plan, items)
-    parameters = {"kind": VERSION + "-execution", "plan_sha256": digest(plan), "model": model,
-                  "spec": providers.MODEL_SPECS[model], "runner_sha256": _hash_file(__file__),
+    return run_requests(directory, plan, schedule(plan, items), model, VERSION, __file__,
+                        lambda arm: plan["system"], lambda arm: "label",
+                        lambda records, elapsed, attempts, total:
+                            summarize(plan, records, elapsed, attempts, total),
+                        environment=environment, max_cost_usd=max_cost_usd)
+
+
+def run_requests(directory, plan, requests, model, version, runner_file, system_for, output_for,
+                 summarize_fn, *, environment, max_cost_usd):
+    """Journaled, resumable, cost-capped execution of a frozen request schedule."""
+    parameters = {"kind": version + "-execution", "plan_sha256": digest(plan), "model": model,
+                  "spec": providers.MODEL_SPECS[model], "runner_sha256": _hash_file(runner_file),
                   "provider_sha256": _hash_file(providers.__file__), "max_cost_usd": max_cost_usd,
                   "retry_policy": "Up to three safe unbilled 429 attempts; stop on anything else."}
     run_id = digest({k: v for k, v in parameters.items() if k != "runner_sha256"})
@@ -172,8 +181,8 @@ def evaluate(directory, root, model, *, environment, max_cost_usd):
         started = time.monotonic()
 
         def persist():
-            report.update(summarize(plan, records, time.monotonic() - started, attempts,
-                                    len(requests)), updated_at=_now())
+            report.update(summarize_fn(records, time.monotonic() - started, attempts,
+                                       len(requests)), updated_at=_now())
             _atomic(run / "report.json", report)
 
         spec = providers.MODEL_SPECS[model]
@@ -181,7 +190,8 @@ def evaluate(directory, root, model, *, environment, max_cost_usd):
             if report["status"] == "blocked":
                 break
             sample = requests[index]
-            reserve = ((len(sample["user"].encode()) + len(plan["system"].encode()) + 256)
+            system = system_for(sample["arm"])
+            reserve = ((len(sample["user"].encode()) + len(system.encode()) + 256)
                        * spec["prices"]["input"]
                        + spec["settings"]["max_output_tokens"] * spec["prices"]["output"]) / 1e6
             spent = sum(r.get("estimated_cost_usd") or 0 for r in records)
@@ -197,7 +207,8 @@ def evaluate(directory, root, model, *, environment, max_cost_usd):
                 began = time.monotonic()
                 try:
                     result = _safe_result(providers.classify(
-                        model, plan["system"], sample["user"], environment))
+                        model, system, sample["user"], environment,
+                        output=output_for(sample["arm"])))
                     seconds += time.monotonic() - began
                     break
                 except providers.ProviderError as error:
