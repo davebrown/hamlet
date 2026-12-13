@@ -1,6 +1,6 @@
 # Evaluation results
 
-## Current status - 2026-12-12
+## Current status - 2026-12-13
 
 - **Sol beats SpamAssassin on development mail**, and a cascade behind
   SpamAssassin keeps that while cutting model calls. Development ham is almost
@@ -17,13 +17,36 @@
 - **Policy alignment comes first:** vendor offers are generally ham with an
   existing relationship until unsubscribe; unsolicited offers without one, or
   after unsubscribe, are spam. Historical prompts and labels are not
-  automatically aligned. A development-only marketing review queue captures
-  recipient context; no predictions or historical scores have been changed.
+  automatically aligned. The marketing re-review of the 429 strongest
+  candidates changed 6 labels (1.4%); see below.
 
 These are development findings, not population performance estimates or release
 evidence. The [acceptance protocol](acceptance-protocol.md) remains an unlocked,
 unauthorized draft; its sampling design, candidate and operational limits still
 need decisions. No reserved acceptance mail has been selected or opened.
+
+## Marketing re-review under policy v3 - 2026-12-13
+
+The first 429 candidates in the marketing queue, the ones with offer or
+call-to-action signals, were re-reviewed with recipient context recorded.
+
+- **6 labels changed (1.4%):** 3 ham to spam and 3 spam to ham. All six are
+  random-audit messages, so the class totals stay 1,065 ham and 935 spam.
+- **Context:**
+  - 234 commercial offers with no relationship were labeled spam.
+  - 37 offers with a relationship were labeled ham.
+  - 143 were not commercial offers and were labeled ham.
+  - Zero messages were marked as arriving after an unsubscribe, so the
+    after-unsubscribe rule has not been exercised.
+- **Baseline effect:**
+  - Sol alone went from 1 to 2 ham errors and from 921 to 920 spam caught.
+  - "SA>=10 spam, SA<0 ham, else Sol" went from 0 to 1 ham error. Both
+    models call the newly relabeled ham spam, and its SpamAssassin score is
+    between 0 and 10.
+  - Requiring both models to say spam, with SA>=10 spam, also went from 0
+    to 1 ham error.
+- The 687 weaker candidates, matched only on list or unsubscribe text, are
+  unreviewed.
 
 ## Input cap: 4k vs 16k vs 32k - 2026-12-13
 
