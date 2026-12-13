@@ -629,6 +629,14 @@ certified policy-aligned; separate spot-checking remains useful. Private
 `runs/marketing-review-*/report.json` files freeze identities, screening reasons,
 ordering, counts and implementation provenance, without copying message content.
 
+To spot-check the items you have not decided in a marketing queue, create a
+seeded random sample of them as a new queue. Rerunning returns the same queue:
+
+```sh
+.venv/bin/python -m hamlet.marketing_review --data-root ~/hamlet-data \
+  --sample-remaining QUEUE_ID --limit 100
+```
+
 Choose **Marketing offers - relationship review** in the workbench. Answer
 whether it is a marketing offer, whether you already had a vendor
 relationship and whether you had already unsubscribed **at that message's date**,

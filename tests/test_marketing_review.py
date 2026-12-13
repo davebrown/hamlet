@@ -165,6 +165,34 @@ class MarketingReviewTests(unittest.TestCase):
                 self.app.undo(queue, state["undo_review_id"])
                 self.assertEqual(self.app.state(queue)["current"]["position"], item["position"])
 
+    def test_sample_remaining_skips_decided_items_and_is_reproducible(self):
+        from hamlet.marketing_review import sample_remaining
+
+        queue = prepare(self.root, self.plan, create_queue=True)["queue_id"]
+        item = self.app.state(queue)["current"]
+        with self.app.connection() as db:
+            total = db.execute("SELECT COUNT(*) FROM review_ui_items WHERE queue_id=?",
+                               (queue,)).fetchone()[0]
+            first = db.execute("SELECT sha256 FROM review_ui_items WHERE queue_id=? AND position=?",
+                               (queue, item["position"])).fetchone()[0]
+        self.app.decide(queue, item["position"], "spam",
+                        expected_review_id=item["expected_review_id"], marketing_context=CONTEXT)
+        result = sample_remaining(self.root, queue, limit=100)
+        self.assertEqual(result["remaining"], total - 1)
+        self.assertEqual(result["sampled"], total - 1)
+        self.assertEqual(sample_remaining(self.root, queue, limit=100), result)
+        sample = result["queue_id"]
+        with self.app.connection() as db:
+            shas = {row[0] for row in db.execute(
+                "SELECT sha256 FROM review_ui_items WHERE queue_id=?", (sample,))}
+        self.assertNotIn(first, shas)
+        current = self.app.state(sample)["current"]
+        self.assertTrue(current["require_marketing_context"])
+        self.app.decide(sample, current["position"], "ham",
+                        expected_review_id=current["expected_review_id"], marketing_context=CONTEXT)
+        with self.assertRaisesRegex(ValueError, "original"):
+            sample_remaining(self.root, sample)
+
     def test_marketing_unsure_rereview_keeps_context_required_and_prior_annotations(self):
         queue = prepare(self.root, self.plan, create_queue=True)["queue_id"]
         item = self.app.state(queue)["current"]

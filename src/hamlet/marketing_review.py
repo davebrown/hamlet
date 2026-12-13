@@ -186,15 +186,63 @@ def prepare(root, source_plan, *, account=None, create_queue=False):
     return result
 
 
+def sample_remaining(root, queue_id, *, limit=100, seed="marketing-remaining-1"):
+    """Queue a seeded random sample of a marketing queue's undecided items."""
+    from .review_ui.app import ReviewApp
+
+    root = Path(root).expanduser().resolve()
+    app = ReviewApp(root)
+    with app.connection() as db:
+        queue = db.execute("SELECT * FROM review_ui_queues WHERE id=? AND kind='marketing'",
+                           (queue_id,)).fetchone()
+        if queue is None:
+            raise ValueError("Unknown marketing queue")
+        parameters = json.loads(queue["parameters"])
+        if "rereview_of" in parameters or "sample_of" in parameters:
+            raise ValueError("Sample only an original marketing queue")
+        report_path = private_path(root, Path(parameters["selection_report"]))
+        report = json.loads(report_path.read_text())
+        if digest(report) != parameters["selection_report_sha256"]:
+            raise ValueError("Marketing selection report changed")
+        decided = {row[0] for row in db.execute("""
+            SELECT DISTINCT r.sha256 FROM review_ui_decisions d
+            JOIN active_reviews r ON r.id=d.review_id WHERE d.queue_id=?""", (queue_id,))}
+        remaining = [row for row in report["records"] if row["sha256"] not in decided]
+        remaining.sort(key=lambda row: hashlib.sha256(
+            f"{seed}:{row['sha256']}".encode()).digest())
+        chosen = remaining[:limit]
+        reviews = {}
+        for row in chosen:
+            previous = app._latest(db, queue["account"], row["sha256"])
+            if previous is None:
+                raise ValueError("Marketing re-review requires an existing human review")
+            reviews[row["sha256"]] = previous["id"]
+    queue = app.add_queue(
+        f"Marketing offers - random {len(chosen)} of remaining {len(remaining)}", "marketing",
+        queue["account"], chosen,
+        {**parameters, "review_ids": reviews, "sample_of": queue_id, "seed": seed,
+         "limit": limit, "remaining_population": len(remaining)})
+    return {"queue_id": queue, "remaining": len(remaining), "sampled": len(chosen)}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-root", type=Path, default=Path("~/hamlet-data").expanduser())
-    parser.add_argument("--source-plan", type=Path, required=True)
+    parser.add_argument("--source-plan", type=Path)
+    parser.add_argument("--sample-remaining", metavar="QUEUE_ID",
+                        help="queue a seeded random sample of this queue's undecided items")
+    parser.add_argument("--limit", type=int, default=100)
     parser.add_argument("--account")
     parser.add_argument("--create-queue", action="store_true")
     args = parser.parse_args(argv)
     os.umask(0o077)
+    if bool(args.source_plan) == bool(args.sample_remaining):
+        parser.error("give exactly one of --source-plan or --sample-remaining")
     try:
+        if args.sample_remaining:
+            print(json.dumps(sample_remaining(args.data_root, args.sample_remaining,
+                                              limit=args.limit), indent=2))
+            return 0
         print(json.dumps(prepare(args.data_root, args.source_plan, account=args.account,
                                  create_queue=args.create_queue), indent=2))
         return 0
