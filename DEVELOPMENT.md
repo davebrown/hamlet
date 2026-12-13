@@ -488,6 +488,20 @@ reports expose their distributions without appending to that hosted ledger.
 Historical tables/artifacts are not backfilled or represented as new runs;
 paired offline verification retains support for the original report schema.
 
+## SpamAssassin baseline and cascade simulation
+
+Read-only; no model calls. Compares recorded SpamAssassin verdicts and folder
+routing with saved paired-run predictions on random development audits, and
+simulates score-band cascades:
+
+```sh
+.venv/bin/python -m hamlet.sa_baseline --data-root ~/hamlet-data
+```
+
+Prints a summary table and writes a frozen report to
+`runs/sa-baseline-<sha256>.json`. `--run NAME=RUN_DIR` overrides the default
+Sol/Terra runs.
+
 ## Opt-in classifier HTML/link experiment
 
 `hamlet.experimental_inputs.render_email` implements

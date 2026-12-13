@@ -1,7 +1,10 @@
 # Evaluation results
 
-## Current status - 2026-12-10
+## Current status - 2026-12-12
 
+- **Sol beats SpamAssassin on development mail**, and a cascade behind
+  SpamAssassin keeps that while cutting model calls. Development ham is almost
+  all pre-2025, so ham error rates on recent mail are still unmeasured.
 - **Sol baseline leads the single-model development comparison**, but no
   classifier is release-qualified. Requiring both Terra and Sol to say spam
   avoids the observed ham errors while missing fourteen spam messages Sol catches.
@@ -20,6 +23,32 @@ These are development findings, not population performance estimates or release
 evidence. The [acceptance protocol](acceptance-protocol.md) remains an unlocked,
 unauthorized draft; its sampling design, candidate and operational limits still
 need decisions. No reserved acceptance mail has been selected or opened.
+
+## SpamAssassin baseline and cascade simulation - 2026-12-12
+
+Offline: saved Sol/Terra baseline predictions, recorded SpamAssassin scores and
+latest human labels on the two random development audits (1,065 ham / 935 spam).
+No model calls. See [#12](https://github.com/davebrown/hamlet/issues/12) and
+[#13](https://github.com/davebrown/hamlet/issues/13).
+
+| Policy | Ham FP | Spam caught | Model calls | Est. $/user/month |
+| --- | ---: | ---: | ---: | ---: |
+| SpamAssassin verdict | 3 | 669 (71.6%) | 0% | 0 |
+| Delivered to spam folder | 6 | 818 (87.5%) | 0% | 0 |
+| Sol alone | 1 | 921 (98.5%) | 100% | 5.02 |
+| SA >=10 is spam, else Sol | 1 | 922 (98.6%) | 78% | 3.91 |
+| SA >=10 spam, SA <0 ham, else Sol | 0 | 890 (95.2%) | 32% | 1.61 |
+| SA >=10 spam, else Terra and Sol must agree | 0 | 910 (97.3%) | 78% | 5.87 |
+
+- **Time confound:** 1,060 of 1,065 ham predate 2025; 688 of 935 spam are from
+  2025-26. The spam folder is purged, so older spam survives only where
+  SpamAssassin missed it, which lowers its overall recall. On 2026 spam,
+  SpamAssassin caught 534/567 (94.2%) and Sol 566/567.
+- No ham scored >=10. Trusting SpamAssassin below 0 removes the observed ham
+  error but loses 32 spam.
+- Folder routing includes procmail sender rules, not only SpamAssassin.
+  Unscored mail (78 messages) goes to the model.
+- Thresholds were chosen on this data: descriptive, not release evidence.
 
 ## Future evaluation request latency
 
