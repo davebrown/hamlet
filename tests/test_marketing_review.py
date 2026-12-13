@@ -103,7 +103,7 @@ class MarketingReviewTests(unittest.TestCase):
         self.assertTrue(item["require_body"])
         self.assertNotIn("label", item)
         with self.assertRaisesRegex(ValueError, "Open the body"):
-            self.app.decide(queue, item["position"], "ham",
+            self.app.decide(queue, item["position"], "unsure",
                             expected_review_id=item["expected_review_id"], marketing_context=CONTEXT)
         self.app.body(queue, item["position"])
         with self.assertRaisesRegex(ValueError, "context"):
@@ -141,28 +141,29 @@ class MarketingReviewTests(unittest.TestCase):
                    "unsubscribed": "not-applicable"}
         self.assertEqual(validate_context(context), context)
 
-    def test_spam_can_skip_body_but_requires_context_and_records_unopened_provenance(self):
+    def test_ham_and_spam_can_skip_body_but_require_context_and_record_unopened_provenance(self):
         queue = prepare(self.root, self.plan, create_queue=True)["queue_id"]
         item = self.app.state(queue)["current"]
-        self.assertTrue(item["allow_spam_without_body"])
-        for label in ("ham", "unsure"):
-            with self.subTest(label=label), self.assertRaisesRegex(ValueError, "Open the body"):
+        self.assertEqual(item["labels_without_body"], ["ham", "spam"])
+        with self.assertRaisesRegex(ValueError, "Open the body"):
+            self.app.decide(queue, item["position"], "unsure",
+                            expected_review_id=item["expected_review_id"], marketing_context=CONTEXT)
+        for label in ("ham", "spam"):
+            with self.subTest(label=label):
+                with self.assertRaisesRegex(ValueError, "context"):
+                    self.app.decide(queue, item["position"], label,
+                                    expected_review_id=item["expected_review_id"])
                 self.app.decide(queue, item["position"], label,
                                 expected_review_id=item["expected_review_id"],
                                 marketing_context=CONTEXT)
-        with self.assertRaisesRegex(ValueError, "context"):
-            self.app.decide(queue, item["position"], "spam",
-                            expected_review_id=item["expected_review_id"])
-        self.app.decide(queue, item["position"], "spam",
-                        expected_review_id=item["expected_review_id"], marketing_context=CONTEXT)
-        state = self.app.state(queue)
-        with self.app.connection() as db:
-            row = db.execute("SELECT label,note FROM reviews WHERE id=?",
-                             (state["undo_review_id"],)).fetchone()
-            self.assertEqual(row["label"], "spam")
-            self.assertFalse(json.loads(row["note"])["body_opened"])
-        self.app.undo(queue, state["undo_review_id"])
-        self.assertEqual(self.app.state(queue)["current"]["position"], item["position"])
+                state = self.app.state(queue)
+                with self.app.connection() as db:
+                    row = db.execute("SELECT label,note FROM reviews WHERE id=?",
+                                     (state["undo_review_id"],)).fetchone()
+                    self.assertEqual(row["label"], label)
+                    self.assertFalse(json.loads(row["note"])["body_opened"])
+                self.app.undo(queue, state["undo_review_id"])
+                self.assertEqual(self.app.state(queue)["current"]["position"], item["position"])
 
     def test_marketing_unsure_rereview_keeps_context_required_and_prior_annotations(self):
         queue = prepare(self.root, self.plan, create_queue=True)["queue_id"]

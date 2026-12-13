@@ -25,7 +25,7 @@ function contextComplete() {
 
 function bodyRequired(label) {
   return state?.current?.require_body && !bodyLoaded &&
-    !(label === "spam" && state.current.allow_spam_without_body);
+    !(state.current.labels_without_body || []).includes(label);
 }
 
 async function request(path, data) {
@@ -84,7 +84,7 @@ function render(next) {
     "Find neighbors of checked emails" : "Find similar emails";
   $("review-hint").hidden = !["seed-check", "neighbors", "marketing"].includes(queue.kind);
   $("review-hint").textContent = queue.kind === "marketing" ?
-    "Screening suggests possible marketing, not spam. Offers from an existing vendor relationship are generally ham until unsubscribe; unsolicited offers without a relationship or after unsubscribe are spam. Genuine receipts/account notices remain ham; fraud remains spam. Record what you know. Spam can be labeled without opening the body; Ham and Unsure require it." :
+    "Screening suggests possible marketing, not spam. Offers from an existing vendor relationship are generally ham until unsubscribe; unsolicited offers without a relationship or after unsubscribe are spam. Genuine receipts/account notices remain ham; fraud remains spam. Record what you know. Ham and Spam can be labeled without opening the body; Unsure requires it." :
     queue.kind === "seed-check" ?
     "Double-check these starting emails. Open each body before labeling. Your new decision supersedes the earlier one; history is preserved." :
     "These emails resemble manually corrected messages. Judge each independently; similarity is not proof. Prior labels and matching examples stay hidden.";

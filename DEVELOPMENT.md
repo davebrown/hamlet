@@ -619,8 +619,8 @@ ordering, counts and implementation provenance, without copying message content.
 Choose **Marketing offers - relationship review** in the workbench. Answer
 whether it is a marketing offer, whether you already had a vendor
 relationship and whether you had already unsubscribed **at that message's date**,
-then select ham, spam or unsure. **Spam can be saved without opening the body;
-ham and unsure still require body viewing.** The saved provenance records whether
+then select ham, spam or unsure. **Ham and spam can be saved without opening the body;
+unsure still requires body viewing.** The saved provenance records whether
 the body was opened. Unknown is explicit; not applicable is available
 for non-offers. Questions never choose a label automatically, and previous labels,
 predictions and matching reasons remain hidden. Use **Review unsure** from this
