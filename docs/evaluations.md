@@ -6,9 +6,9 @@
   SpamAssassin keeps that while cutting model calls. Development ham is almost
   all pre-2025, so ham error rates on recent mail are still unmeasured.
 - **Keep the 4,000-character input cap:** 16k and 32k showed no benefit.
-- **Do not adopt spam-v2 as written.** Its spam label calls far more ham spam
-  than v1. Its score ranks well: at a threshold of 80 to 90 it roughly matches
-  v1, but these thresholds were chosen on this data.
+- **spam-v2.1 fixes most of v2's ham errors but not all.** Sol: 6 ham errors
+  vs v1's 3, 1,001 spam vs 998. Terra: 8 vs 2, 998 spam vs 983. v1 still has
+  the fewest ham errors; v2.1 adds a usable score. spam-v2 is rejected.
 - **Sol baseline leads the single-model development comparison**, but no
   classifier is release-qualified. Requiring both Terra and Sol to say spam
   avoids the observed ham errors while missing fourteen spam messages Sol catches.
@@ -27,6 +27,52 @@ These are development findings, not population performance estimates or release
 evidence. The [acceptance protocol](acceptance-protocol.md) remains an unlocked,
 unauthorized draft; its sampling design, candidate and operational limits still
 need decisions. No reserved acceptance mail has been selected or opened.
+
+## Prompt v2.1 vs v1 - 2026-12-14
+
+`spam-v2.1` keeps v2's score and rules, but tells the model it cannot see the
+recipient's history: routine mail from a real business on its own domain is ham
+unless there is concrete spam evidence (lookalike or unrelated sender domain,
+affiliate deal-pushers, credential or payment requests, deceptive urgency,
+disguised links). Same 2,125 emails, inputs and pairing as the v2 run. No reply
+was invalid; Sol's one 503 was resent within the run.
+
+| Model | Prompt | Ham errors | 95% upper | Spam caught | Recall |
+|---|---|---:|---:|---:|---:|
+| Sol | v1 | 3 | 0.70% | 998 | 98.6% |
+| Sol | v2.1 | 6 | 1.06% | 1,001 | 98.9% |
+| Terra | v1 | 2 | 0.56% | 983 | 97.1% |
+| Terra | v2.1 | 8 | 1.29% | 998 | 98.6% |
+
+- **Changes vs v1:** Sol 3 new ham errors, 5 spam fixed, 2 spam lost. Terra 6
+  new ham errors, 15 spam fixed. v2.1 fixed none of v1's ham errors.
+- **Remaining v2.1 ham errors score 64-99**; about half are vendor mail you
+  marked as a relationship. A known-sender signal (#15) targets these.
+- **Scores are now well separated:** nothing changes between 30 and 60.
+
+| Threshold | Sol ham errors | Sol spam | Terra ham errors | Terra spam |
+|---:|---:|---:|---:|---:|
+| 30 | 8 | 1,003 | 8 | 998 |
+| 50 | 6 | 1,001 | 8 | 998 |
+| 70 | 3 | 996 | 7 | 998 |
+| 80 | 1 | 993 | 3 | 988 |
+| 90 | 1 | 987 | 1 | 981 |
+
+  Against v1, Sol v2.1 at 80 trades 2 fewer ham errors for 5 fewer spam; Terra
+  v2.1 at 80 matches v1's ham errors within one and catches 5 more spam.
+  Thresholds were read off this data.
+- **Latency per request** (seconds):
+
+| Model | Prompt | p50 | p95 | p99 |
+|---|---|---:|---:|---:|
+| Sol | v1 | 0.98 | 1.39 | 1.95 |
+| Sol | v2.1 | 1.04 | 1.42 | 2.00 |
+| Terra | v1 | 1.04 | 1.53 | 2.24 |
+| Terra | v2.1 | 1.29 | 1.78 | 2.50 |
+
+- **Fees $12.49**: Sol $8.33, Terra $4.16. v2.1 costs about 37% more per
+  request than v1.
+- Plan: `runs/prompt-compare-90016c5424fbf99379e74783f6dc521e767684979e463d2bbc0e1e3c2131050b/`.
 
 ## Prompt v2 vs v1 - 2026-12-14
 
