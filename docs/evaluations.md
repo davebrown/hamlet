@@ -46,8 +46,8 @@ was invalid; Sol's one 503 was resent within the run.
 
 - **Changes vs v1:** Sol 3 new ham errors, 5 spam fixed, 2 spam lost. Terra 6
   new ham errors, 15 spam fixed. v2.1 fixed none of v1's ham errors.
-- **Remaining v2.1 ham errors score 64-99**; about half are vendor mail you
-  marked as a relationship. A known-sender signal (#15) targets these.
+- **Remaining v2.1 ham errors score 64-99**; 2 of Sol's 6 and 3 of Terra's 8
+  are vendor mail you marked as a relationship. A known-sender signal (#15) targets these.
 - **Scores are now well separated:** nothing changes between 30 and 60.
 
 | Threshold | Sol ham errors | Sol spam | Terra ham errors | Terra spam |
