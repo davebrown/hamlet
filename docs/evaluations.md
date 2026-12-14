@@ -6,6 +6,9 @@
   SpamAssassin keeps that while cutting model calls. Development ham is almost
   all pre-2025, so ham error rates on recent mail are still unmeasured.
 - **Keep the 4,000-character input cap:** 16k and 32k showed no benefit.
+- **Do not adopt spam-v2 as written.** Its spam label calls far more ham spam
+  than v1. Its score ranks well: at a threshold of 80 to 90 it roughly matches
+  v1, but these thresholds were chosen on this data.
 - **Sol baseline leads the single-model development comparison**, but no
   classifier is release-qualified. Requiring both Terra and Sol to say spam
   avoids the observed ham errors while missing fourteen spam messages Sol catches.
@@ -24,6 +27,61 @@ These are development findings, not population performance estimates or release
 evidence. The [acceptance protocol](acceptance-protocol.md) remains an unlocked,
 unauthorized draft; its sampling design, candidate and operational limits still
 need decisions. No reserved acceptance mail has been selected or opened.
+
+## Prompt v2 vs v1 - 2026-12-14
+
+`spam-v2` states label policy v3 (relationship, unsubscribe, main purpose,
+donation and political appeals) and returns a label plus a 0-100 spam score;
+the label is spam exactly when the score is 50 or more. Both prompts saw the same
+2,125 development emails (1,113 ham, 1,012 spam) with the same 4,000-character
+inputs, alternating which went first. Labels are the latest human reviews,
+including the policy-v3 marketing re-review. No reply was invalid.
+
+| Model | Prompt | Ham errors | 95% upper | Spam caught | Recall |
+|---|---|---:|---:|---:|---:|
+| Sol | v1 | 3 | 0.70% | 998 | 98.6% |
+| Sol | v2 | 32 | 3.84% | 1,006 | 99.4% |
+| Terra | v1 | 2 | 0.56% | 982 | 97.0% |
+| Terra | v2 | 42 | 4.85% | 1,004 | 99.2% |
+
+- **v2 only moved predictions toward spam.** Sol: 29 ham became errors, 8 missed
+  spam were caught, nothing went the other way. Terra: 40 and 22.
+- **The new ham errors are mostly scored 52-78**, just over the line. Of Sol's 32,
+  13 are vendor mail you labeled as from a relationship and 14 have no recorded
+  context. The prompt tells the model relationship claims are not proof, and the
+  model cannot see your history, so legitimate vendor mail gets a middling score.
+- **The score is useful as a dial.** Ham errors and spam caught at score
+  thresholds:
+
+| Threshold | Sol ham errors | Sol spam | Terra ham errors | Terra spam |
+|---:|---:|---:|---:|---:|
+| 50 | 32 | 1,006 | 42 | 1,004 |
+| 60 | 17 | 1,006 | 37 | 1,003 |
+| 70 | 4 | 1,004 | 14 | 1,001 |
+| 80 | 2 | 997 | 3 | 998 |
+| 90 | 1 | 993 | 2 | 988 |
+| 95 | 1 | 990 | 1 | 982 |
+
+  At 80, Sol v2 has 2 ham errors and 997 spam against v1's 3 and 998: about
+  even. Thresholds were read off this same data, so this is descriptive.
+- **Latency per request** (seconds; v2 adds about 250 input tokens):
+
+| Model | Prompt | p50 | p95 | p99 |
+|---|---|---:|---:|---:|
+| Sol | v1 | 1.01 | 1.37 | 1.84 |
+| Sol | v2 | 1.08 | 1.46 | 2.04 |
+| Terra | v1 | 1.01 | 1.41 | 1.92 |
+| Terra | v2 | 1.27 | 1.66 | 2.08 |
+
+- **Fees $12.23**: Sol $8.15, Terra $4.08 (estimate $12). v2 costs about 32%
+  more than v1 per request. One Sol request got a 503 with no usage and was
+  resent after the resume fix.
+- **Next:** keep v1's ham behavior and the score. Options: soften the
+  relationship rule so brand mail that looks routine scores low, add the
+  known-sender signal (#15) so the model is not guessing relationships, or use
+  v2 only as a high-threshold score inside the SpamAssassin cascade.
+- Plan: `runs/prompt-compare-e4e7823e27aeb6f93e1c7795f35e7eb159e8a9b6824efbe077a268cb89816dab/`;
+  Sol run `930dd183...`, Terra run `f02716e3...`.
 
 ## Marketing re-review under policy v3 - 2026-12-13
 
