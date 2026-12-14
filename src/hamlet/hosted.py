@@ -266,7 +266,7 @@ def _read_prefix(directory, samples, run_id):
                 or not math.isfinite(row["wall_seconds"]) or row["wall_seconds"] < 0
                 or not isinstance(row.get("usage_complete"), bool)
                 or _safe_result(row) != {key: value for key, value in row.items()
-                                         if key in (*RESULT_FIELDS, "predicted")}):
+                                         if key in (*RESULT_FIELDS, "predicted", "score")}):
             raise ValueError("Invalid persisted hosted prediction metadata")
         records.append(row)
     return records

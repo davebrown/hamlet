@@ -88,6 +88,11 @@ class PromptCompareTests(unittest.TestCase):
             report = prompt_compare.evaluate(directory, self.root, "gpt-6.2-sol",
                                              environment={}, max_cost_usd=1)
         self.assertTrue(report["complete"])
+        with patch.object(prompt_compare.providers, "classify") as again:
+            resumed = prompt_compare.evaluate(directory, self.root, "gpt-6.2-sol",
+                                              environment={}, max_cost_usd=1)
+        again.assert_not_called()
+        self.assertTrue(resumed["complete"])
         self.assertEqual({c.args[1]: c.kwargs["output"] for c in call.call_args_list},
                          {"v1": "label", "v2": "label_score"})
         self.assertEqual(report["arms"]["spam-v1"]["confusion"],
