@@ -524,7 +524,8 @@ and spam-v2 the same frozen 4,000-character inputs, alternating which goes first
 with labels from the latest human reviews:
 
 ```sh
-.venv/bin/python -m hamlet.prompt_compare prepare runs/domain-mismatch-PLAN_SHA/plan.json
+.venv/bin/python -m hamlet.prompt_compare prepare runs/domain-mismatch-PLAN_SHA/plan.json \
+  --variant spam-v2.1
 .venv/bin/python -m hamlet.prompt_compare run runs/prompt-compare-SHA \
   --model gpt-6.2-sol --max-cost-usd 11 --execute
 ```

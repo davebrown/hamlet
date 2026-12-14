@@ -5,9 +5,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from hamlet import prompt_compare, prompt_v2, providers
+from hamlet import prompt_compare, prompt_v2, prompts, providers
 from hamlet.acceptance import digest, freeze_bytes, freeze_json
-from hamlet.hosted import _hash_file, _safe_result
+from hamlet.hosted import _safe_result
 
 
 def openai_payload(text):
@@ -59,15 +59,15 @@ class PromptCompareTests(unittest.TestCase):
             "estimated_cost_usd": .0002, "usage_complete": True,
             "returned_model": "gpt-6.2-sol", "stop_reason": "completed"}
 
-    def plan_dir(self):
+    def plan_dir(self, variant="spam-v2.1", v2_system=None):
         items = [{"index": i, "sha256": f"{i:064x}", "effective_sha256": f"{i:064x}",
                   "cohort": "random:x", "expected": label, "user": "{}",
                   "input_sha256": hashlib.sha256(b"{}").hexdigest()}
                  for i, label in enumerate(("ham", "spam", "spam"))]
         data = "".join(json.dumps(i, sort_keys=True) + "\n" for i in items).encode()
-        plan = {"kind": prompt_compare.VERSION,
-                "arms": {"spam-v1": {"system": "v1"}, "spam-v2": {"system": "v2"}},
-                "prompt_v2_sha256": _hash_file(prompt_v2.__file__),
+        plan = {"kind": prompt_compare.VERSION, "arm_order": ["spam-v1", variant],
+                "arms": {"spam-v1": {"system": prompts.SPAM_SYSTEM_PROMPT},
+                         variant: {"system": v2_system or prompt_v2.PROMPTS[variant]}},
                 "inputs_sha256": hashlib.sha256(data).hexdigest(), "messages": len(items)}
         directory = self.root / "runs" / f"prompt-compare-{digest(plan)}"
         freeze_bytes(directory / "inputs.jsonl", data)
@@ -83,7 +83,7 @@ class PromptCompareTests(unittest.TestCase):
         directory = self.plan_dir()
         plan, items = prompt_compare.load(directory)
         self.assertEqual([r["arm"] for r in prompt_compare.schedule(plan, items)][:4],
-                         ["spam-v1", "spam-v2", "spam-v2", "spam-v1"])
+                         ["spam-v1", "spam-v2.1", "spam-v2.1", "spam-v1"])
         with patch.object(prompt_compare.providers, "classify", side_effect=self.fake) as call:
             report = prompt_compare.evaluate(directory, self.root, "gpt-6.2-sol",
                                              environment={}, max_cost_usd=1)
@@ -94,10 +94,11 @@ class PromptCompareTests(unittest.TestCase):
         again.assert_not_called()
         self.assertTrue(resumed["complete"])
         self.assertEqual({c.args[1]: c.kwargs["output"] for c in call.call_args_list},
-                         {"v1": "label", "v2": "label_score"})
+                         {prompts.SPAM_SYSTEM_PROMPT: "label",
+                          prompt_v2.SPAM_V2_1_SYSTEM_PROMPT: "label_score"})
         self.assertEqual(report["arms"]["spam-v1"]["confusion"],
                          {"ham_as_spam": 1, "spam_as_spam": 2})
-        self.assertEqual(report["changes_v1_to_v2"],
+        self.assertEqual(report["changes_vs_v1"],
                          {"paired": 3, "changed": 3, "fixed": 1, "broken": 2,
                           "ham_fixed": 1, "ham_broken": 0, "spam_fixed": 0, "spam_broken": 2})
         points = {p["threshold"]: p for p in report["operating_points"]}
@@ -105,9 +106,8 @@ class PromptCompareTests(unittest.TestCase):
         self.assertEqual((points[40]["ham_fp"], points[40]["spam_caught"]), (0, 0))
 
     def test_refuses_when_prompt_changed_after_preparation(self):
-        directory = self.plan_dir()
-        with patch.object(prompt_compare, "_hash_file", return_value="0" * 64), \
-                patch.object(prompt_compare.providers, "classify") as call:
+        directory = self.plan_dir(v2_system="an older wording")
+        with patch.object(prompt_compare.providers, "classify") as call:
             with self.assertRaisesRegex(ValueError, "changed"):
                 prompt_compare.evaluate(directory, self.root, "gpt-6.2-sol",
                                         environment={}, max_cost_usd=1)
