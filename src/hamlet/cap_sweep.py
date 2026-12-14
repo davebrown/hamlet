@@ -154,6 +154,22 @@ def evaluate(directory, root, model, *, environment, max_cost_usd):
                         environment=environment, max_cost_usd=max_cost_usd)
 
 
+def resumable(failure, result):
+    """A failed attempt that may be resent: an unbilled 429, or a 503 with no usage.
+
+    A 503 means the service did not process the request. The provider marks every
+    5xx ambiguous, so this is a deliberate exception for 503 only.
+    """
+    if result is not None:
+        return False
+    if failure.get("status_code") == 429:
+        return bool(failure.get("retryable")) and not failure.get("ambiguous")
+    return failure.get("status_code") == 503
+
+
+RETRY_NOTE = "Also resends after a 503 with no usage, up to three attempts per request."
+
+
 def run_requests(directory, plan, requests, model, version, runner_file, system_for, output_for,
                  summarize_fn, *, environment, max_cost_usd):
     """Journaled, resumable, cost-capped execution of a frozen request schedule."""
@@ -170,13 +186,11 @@ def run_requests(directory, plan, requests, model, version, runner_file, system_
         records = _read_prefix(run, requests, run_id)
         attempts = _read_attempts(run)
         report = {"run_id": run_id, "parameters": parameters, "status": "running",
-                  "started_at": _now()}
+                  "started_at": _now(), "retry_note": RETRY_NOTE}
         if (run / "in-flight.json").exists():
             report.update(status="blocked", blocked_reason="uncertain_in_flight")
-        if any(a["request"]["index"] >= len(records) and not (
-                a["failure"].get("status_code") == 429 and a["failure"].get("retryable")
-                and not a["failure"].get("ambiguous") and a.get("result") is None)
-               for a in attempts):
+        if any(a["request"]["index"] >= len(records)
+               and not resumable(a["failure"], a.get("result")) for a in attempts):
             report.update(status="blocked", blocked_reason="unresolved_failed_attempt")
         started = time.monotonic()
 
@@ -200,6 +214,9 @@ def run_requests(directory, plan, requests, model, version, runner_file, system_
                 break
             result, seconds = None, 0
             prior = sum(a["request"]["index"] == index for a in attempts)
+            if prior >= 3:
+                report.update(status="blocked", blocked_reason="retries_exhausted")
+                break
             for attempt in range(prior, 3):
                 marker = {"run_id": run_id, "index": index, "sha256": sample["sha256"],
                           "arm": sample["arm"], "started_at": _now(), "attempt_id": uuid4().hex}
@@ -215,8 +232,7 @@ def run_requests(directory, plan, requests, model, version, runner_file, system_
                     seconds += time.monotonic() - began
                     _record_attempt(run, _failure(error), error.result)
                     attempts[:] = _read_attempts(run)
-                    if (error.status_code == 429 and error.retryable and not error.ambiguous
-                            and error.result is None and attempt < 2):
+                    if resumable(_failure(error), error.result) and attempt < 2:
                         time.sleep(max(2 ** attempt, error.retry_after or 0))
                         continue
                     report.update(status="blocked", blocked_reason="provider_failure",

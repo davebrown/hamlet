@@ -84,6 +84,38 @@ class CapSweepTests(unittest.TestCase):
         self.assertEqual(report["blocked_reason"], "provider_failure")
         self.assertEqual(again["blocked_reason"], "unresolved_failed_attempt")
 
+    def test_503_without_usage_is_retried_and_resumable(self):
+        directory = self.plan_dir()
+        error = ProviderError("http_error", status_code=503, ambiguous=True, retryable=True,
+                              retry_after=0)
+        outcomes = [error, error, error]
+        with patch.object(cap_sweep.providers, "classify", side_effect=outcomes), \
+                patch.object(cap_sweep.time, "sleep"):
+            report = cap_sweep.evaluate(directory, self.root, "gpt-6.2-sol",
+                                        environment={}, max_cost_usd=1)
+        self.assertEqual(report["blocked_reason"], "provider_failure")
+        with patch.object(cap_sweep.providers, "classify", return_value=self.result) as call:
+            again = cap_sweep.evaluate(directory, self.root, "gpt-6.2-sol",
+                                       environment={}, max_cost_usd=1)
+        self.assertEqual(again["blocked_reason"], "retries_exhausted")
+        call.assert_not_called()
+
+    def test_one_503_then_success_resumes(self):
+        directory = self.plan_dir()
+        error = ProviderError("http_error", status_code=503, ambiguous=True, retryable=True)
+        with patch.object(cap_sweep.providers, "classify",
+                          side_effect=[error] + [self.result] * 6) as call, \
+                patch.object(cap_sweep.time, "sleep"):
+            report = cap_sweep.evaluate(directory, self.root, "gpt-6.2-sol",
+                                        environment={}, max_cost_usd=1)
+        self.assertTrue(report["complete"])
+        self.assertEqual(call.call_count, 7)
+
+    def test_503_with_usage_is_not_resumable(self):
+        self.assertFalse(cap_sweep.resumable({"status_code": 503}, {"input_tokens": 1}))
+        self.assertFalse(cap_sweep.resumable({"status_code": 500, "ambiguous": True}, None))
+        self.assertTrue(cap_sweep.resumable({"status_code": 503, "ambiguous": True}, None))
+
     def test_cost_ceiling_stops_before_request(self):
         directory = self.plan_dir()
         with patch.object(cap_sweep.providers, "classify") as classify:
