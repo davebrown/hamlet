@@ -9,6 +9,9 @@ class KnownSenderTests(unittest.TestCase):
     def test_org_domain_and_sender_key(self):
         self.assertEqual(k.org_domain("Mail.E.Example.com."), "example.com")
         self.assertEqual(k.org_domain("shop.example.co.uk"), "example.co.uk")
+        self.assertEqual(k.org_domain("a.spammer.sa.com"), "spammer.sa.com")
+        self.assertEqual(k.org_domain("x.example.co.jp"), "example.co.jp")
+        self.assertIsNone(k.org_domain("sa.com"))
         self.assertIsNone(k.org_domain("localhost"))
         self.assertIsNone(k.org_domain("bad_label.com"))
         self.assertEqual(k.sender_key("News@e.Example.com"), "example.com")
@@ -39,14 +42,12 @@ class KnownSenderTests(unittest.TestCase):
             db.close()
         self.assertEqual((history["ham"], history["spam"], history["transactions"]), (1, 1, 1))
         self.assertEqual(
-            k.history_line(history, True),
+            k.history_line(history),
             "Sender history for example.com: the recipient kept 1 earlier email (including "
-            "1 order or receipt email), 2020-01 to 2020-01 and marked 1 earlier email as spam; "
-            "this email is signed by the sender's domain.")
+            "1 order or receipt email), 2020-01 to 2020-01 and marked 1 earlier email as spam.")
         none = {"key": "new.example", "ham": 0, "spam": 0, "transactions": 0,
                 "first": None, "last": None}
-        self.assertEqual(k.history_line(none, False), "Sender history: none for new.example; "
-                         "this email is not signed by the sender's domain.")
+        self.assertEqual(k.history_line(none), "Sender history: none for new.example.")
 
 
 if __name__ == "__main__":

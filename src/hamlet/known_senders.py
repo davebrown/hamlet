@@ -17,22 +17,19 @@ from pathlib import Path
 import re
 import sqlite3
 
+import tldextract
+
 from .acceptance import load_reservation, private_path
 from .label_neighbors import latest_reviews, manifest_records
 
-VERSION = "known-senders-v1"
+VERSION = "known-senders-v2"
 DB_NAME = "known-senders.sqlite"
 HEADER_BYTES = 65536
+# Public suffix list, including its private section (e.g. sa.com, blogspot.com),
+# from tldextract's bundled snapshot: no network fetch, so builds are reproducible.
+SUFFIXES = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None,
+                                 include_psl_private_domains=True)
 
-# Two-label public suffixes common in this mailbox; a full public suffix list is
-# not vendored. Unlisted ones collapse to the last two labels (too broad, e.g.
-# "example.co.jp" -> "co.jp" would be wrong, so add suffixes here as found).
-MULTI_SUFFIXES = {
-    "co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk", "ltd.uk", "plc.uk",
-    "com.au", "net.au", "org.au", "edu.au", "gov.au", "co.nz", "org.nz",
-    "co.jp", "ne.jp", "or.jp", "co.in", "co.za", "com.br", "com.mx", "com.cn",
-    "com.sg", "com.hk", "co.kr", "com.tw", "co.il",
-}
 # Domains shared by unrelated senders: key these by full address instead.
 SHARED_DOMAINS = {
     "gmail.com", "googlemail.com", "yahoo.com", "ymail.com", "rocketmail.com",
@@ -52,13 +49,16 @@ TRANSACTION = re.compile(
 
 
 def org_domain(domain):
-    """Organizational domain: mail.e.example.com -> example.com."""
+    """Organizational domain: mail.e.example.com -> example.com, a.b.sa.com -> b.sa.com."""
     labels = [label for label in (domain or "").strip().strip(".").lower().split(".") if label]
     if len(labels) < 2 or not all(re.fullmatch(r"[a-z0-9-]{1,63}", label) for label in labels):
         return None
-    if len(labels) >= 3 and ".".join(labels[-2:]) in MULTI_SUFFIXES:
-        return ".".join(labels[-3:])
-    return ".".join(labels[-2:])
+    parts = SUFFIXES(".".join(labels))
+    if not parts.suffix:  # TLD unknown to the snapshot: last two labels
+        return ".".join(labels[-2:])
+    if not parts.domain:  # the domain is itself a public suffix
+        return None
+    return f"{parts.domain}.{parts.suffix}"
 
 
 def sender_key(address, own_domains=()):
@@ -162,6 +162,8 @@ def build(root, account="dave", own_domains=()):
         db.execute("DELETE FROM sender_events WHERE account=?", (account,))
         db.executemany("INSERT INTO sender_events VALUES (?,?,?,?,?,?,?,?)", events)
         db.execute("INSERT OR REPLACE INTO build_info VALUES ('version', ?)", (VERSION,))
+        db.execute("INSERT OR REPLACE INTO build_info VALUES ('tldextract', ?)",
+                   (tldextract.__version__,))
         db.execute("INSERT OR REPLACE INTO build_info VALUES ('own_domains', ?)",
                    (json.dumps(sorted(own_domains)),))
         db.execute("INSERT OR REPLACE INTO build_info VALUES ('split_manifest_sha256', ?)",
@@ -189,14 +191,16 @@ def _plural(count, noun):
     return f"{count} {noun}{'' if count == 1 else 's'}"
 
 
-def history_line(history, dkim_aligned):
-    """The one trusted line placed before the email JSON."""
+def history_line(history):
+    """The one trusted line placed before the email JSON.
+
+    In production, call this only when the email passed DMARC for its From
+    domain; otherwise the sender is unverified and gets UNVERIFIED_LINE.
+    """
     if history is None:
         return "Sender history: the From address is unusable."
-    signed = ("signed by the sender's domain" if dkim_aligned
-              else "not signed by the sender's domain")
     if not history["ham"] and not history["spam"]:
-        return f"Sender history: none for {history['key']}; this email is {signed}."
+        return f"Sender history: none for {history['key']}."
     parts = []
     if history["ham"]:
         kept = "kept " + _plural(history["ham"], "earlier email")
@@ -205,8 +209,10 @@ def history_line(history, dkim_aligned):
         parts.append(kept + f", {history['first'][:7]} to {history['last'][:7]}")
     if history["spam"]:
         parts.append("marked " + _plural(history["spam"], "earlier email") + " as spam")
-    return (f"Sender history for {history['key']}: the recipient " + " and ".join(parts)
-            + f"; this email is {signed}.")
+    return f"Sender history for {history['key']}: the recipient " + " and ".join(parts) + "."
+
+
+UNVERIFIED_LINE = "Sender history: not shown; the sender could not be verified."
 
 
 def coverage(root, items, account="dave"):
@@ -227,8 +233,6 @@ def coverage(root, items, account="dave"):
             kind = ("kept_only" if ham and not spam else "spam_only" if spam and not ham
                     else "both" if ham else "none")
             result[item["expected"], kind] += 1
-            if ham and event["dkim_aligned"]:
-                result[item["expected"], "kept_signed"] += 1
     finally:
         db.close()
     return {f"{label}_{kind}": count for (label, kind), count in sorted(result.items())}
