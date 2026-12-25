@@ -125,11 +125,13 @@ def connect(root):
     return db
 
 
-def build(root, account="dave", own_domains=()):
+def build(root, account="dave", own_domains=(), recent=None):
     """Rebuild from development mail: one event per source message.
 
     ``own_domains`` are the recipient's domains, keyed by full address because
-    spam often forges them. Kept out of the repository.
+    spam often forges them. Kept out of the repository. ``recent`` is an
+    optional recent-development manifest directory (#20) whose labeled mail is
+    added; it never overlaps the split or reservation.
     """
     own_domains = {org_domain(domain) for domain in own_domains}
     root = Path(root).expanduser().resolve()
@@ -170,11 +172,35 @@ def build(root, account="dave", own_domains=()):
         events.append((account, row["sha256"], fields["sender_key"], fields["dkim_aligned"],
                        entry["delivered"], label, source, fields["transactional"]))
         counts[label] += 1
+    recent_digest = None
+    if recent is not None:
+        from . import recent_set
+        meta = recent_set.load(root, recent)
+        if meta["split_manifest_sha256"] != reservation["split_manifest_sha256"]:
+            raise ValueError("Recent manifest was built against another split")
+        recent_digest = Path(recent).name.removeprefix("recent-dev-")
+        for record in recent_set.labeled(meta):
+            if record["account"] != account:
+                continue
+            if record["sha256"] in reserved:
+                raise ValueError("Reserved mail in recent manifest")
+            effective = record["effective_sha256"]
+            path = root / ("messages" if effective == record["sha256"] else "derived") \
+                / effective[:2] / f"{effective}.eml"
+            with open(private_path(root, path), "rb") as handle:
+                fields = sender_fields(handle.read(HEADER_BYTES), own_domains)
+            events.append((account, record["sha256"], fields["sender_key"],
+                           fields["dkim_aligned"], record["delivered_at"], record["label"],
+                           record["label_source"], fields["transactional"]))
+            counts["recent_" + record["label"]] += 1
     db = connect(root)
     with db:
         db.execute("DELETE FROM sender_events WHERE account=?", (account,))
         db.executemany("INSERT INTO sender_events VALUES (?,?,?,?,?,?,?,?)", events)
         db.execute("INSERT OR REPLACE INTO build_info VALUES ('version', ?)", (VERSION,))
+        db.execute("DELETE FROM build_info WHERE key='recent_manifest'")
+        if recent_digest:
+            db.execute("INSERT INTO build_info VALUES ('recent_manifest', ?)", (recent_digest,))
         db.execute("INSERT OR REPLACE INTO build_info VALUES ('tldextract', ?)",
                    (tldextract.__version__,))
         db.execute("INSERT OR REPLACE INTO build_info VALUES ('own_domains', ?)",
@@ -260,12 +286,16 @@ def main(argv=None):
     building = commands.add_parser("build")
     building.add_argument("--own-domain", action="append", default=[],
                           help="Recipient's own domain; repeatable")
+    building.add_argument("--recent", type=Path,
+                          help="Recent-development manifest directory to include (#20)")
     cover = commands.add_parser("coverage")
     cover.add_argument("plan_dir", type=Path, help="Frozen prompt-compare plan directory")
     args = parser.parse_args(argv)
     os.umask(0o077)
     if args.command == "build":
-        print(json.dumps(build(args.data_root, own_domains=args.own_domain), indent=2))
+        recent = private_path(args.data_root.resolve(), args.recent) if args.recent else None
+        print(json.dumps(build(args.data_root, own_domains=args.own_domain, recent=recent),
+                         indent=2))
         return 0
     from .prompt_compare import load
     _, items = load(private_path(args.data_root.resolve(), args.plan_dir))

@@ -537,6 +537,23 @@ results, paired changes, and ham errors and spam caught at score thresholds.
 `known-senders.sqlite` (rebuild it first with
 `python -m hamlet.known_senders build --own-domain DOMAIN`).
 
+## Recent development set (#20)
+
+The split put 2025-26 ham in the test and reserved pools. Mail exported after the
+split belongs to no partition, so it can be used for development. Export it
+(`corpus export --folder INBOX --folder spam --folder Junk`), normalize the new
+messages, then freeze a manifest:
+
+```sh
+.venv/bin/python -m hamlet.recent_set prepare --exported-since YYYY-MM-DD \
+  --own-domain DOMAIN --exclude-recipient OTHER_LOCAL_PART
+```
+
+Only the recipient's own mail with safe normalization is used. Labels: latest
+human review; else Junk is spam; else spam-folder mail scoring SpamAssassin 10+
+is spam; the rest needs review. `known_senders build --recent runs/recent-dev-SHA`
+adds the labeled mail to the sender history.
+
 ## Opt-in classifier HTML/link experiment
 
 `hamlet.experimental_inputs.render_email` implements
