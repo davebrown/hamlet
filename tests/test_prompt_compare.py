@@ -98,7 +98,7 @@ class PromptCompareTests(unittest.TestCase):
                           prompt_v2.SPAM_V2_1_SYSTEM_PROMPT: "label_score"})
         self.assertEqual(report["arms"]["spam-v1"]["confusion"],
                          {"ham_as_spam": 1, "spam_as_spam": 2})
-        self.assertEqual(report["changes_vs_v1"],
+        self.assertEqual(report["changes_vs_base"],
                          {"paired": 3, "changed": 3, "fixed": 1, "broken": 2,
                           "ham_fixed": 1, "ham_broken": 0, "spam_fixed": 0, "spam_broken": 2})
         points = {p["threshold"]: p for p in report["operating_points"]}
@@ -112,6 +112,41 @@ class PromptCompareTests(unittest.TestCase):
                 prompt_compare.evaluate(directory, self.root, "gpt-6.2-sol",
                                         environment={}, max_cost_usd=1)
         call.assert_not_called()
+
+    def test_history_arm_prefixes_the_frozen_line_and_base_can_be_scored(self):
+        items = [{"index": i, "sha256": f"{i:064x}", "effective_sha256": f"{i:064x}",
+                  "cohort": "random:x", "expected": label, "user": "{}",
+                  "input_sha256": hashlib.sha256(b"{}").hexdigest(),
+                  "history_line": f"Sender history: none for s{i}.example."}
+                 for i, label in enumerate(("ham", "spam"))]
+        data = "".join(json.dumps(i, sort_keys=True) + "\n" for i in items).encode()
+        plan = {"kind": prompt_compare.VERSION, "arm_order": ["spam-v2.1", "spam-v2.2"],
+                "arms": {arm: prompt_compare.arm_config(arm) for arm in ("spam-v2.1", "spam-v2.2")},
+                "inputs_sha256": hashlib.sha256(data).hexdigest(), "messages": len(items)}
+        self.assertNotIn("history", plan["arms"]["spam-v2.1"])
+        directory = self.root / "runs" / f"prompt-compare-{digest(plan)}"
+        freeze_bytes(directory / "inputs.jsonl", data)
+        freeze_json(directory / "plan.json", plan)
+        sent = []
+
+        def fake(model, system, user, environment, *, output="label"):
+            sent.append((system, user, output))
+            spam = user.endswith("{}") and "s1." in user if "history" in user else False
+            return {**self.base, "predicted": "ham", "score": 10 + spam}
+
+        with patch.object(prompt_compare.providers, "classify", side_effect=fake):
+            report = prompt_compare.evaluate(directory, self.root, "gpt-6.2-sol",
+                                             environment={}, max_cost_usd=1)
+        self.assertTrue(report["complete"])
+        by_system = {}
+        for system, user, out in sent:
+            by_system.setdefault(system, set()).add((user, out))
+        self.assertEqual(by_system[prompt_v2.SPAM_V2_1_SYSTEM_PROMPT], {("{}", "label_score")})
+        self.assertEqual(by_system[prompt_v2.SPAM_V2_2_SYSTEM_PROMPT],
+                         {("Sender history: none for s0.example.\n\n{}", "label_score"),
+                          ("Sender history: none for s1.example.\n\n{}", "label_score")})
+        self.assertEqual(report["base"], "spam-v2.1")
+        self.assertIn("base_operating_points", report)
 
 
 if __name__ == "__main__":

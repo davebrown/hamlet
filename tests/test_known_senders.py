@@ -16,6 +16,7 @@ class KnownSenderTests(unittest.TestCase):
         self.assertIsNone(k.org_domain("bad_label.com"))
         self.assertEqual(k.sender_key("News@e.Example.com"), "example.com")
         self.assertEqual(k.sender_key("Friend@gmail.com"), "friend@gmail.com")
+        self.assertEqual(k.sender_key("friend@cox.net"), "friend@cox.net")
         self.assertEqual(k.sender_key("me@mail.own.example", {"own.example"}), "me@own.example")
         self.assertIsNone(k.sender_key("no-at-sign"))
 
@@ -43,8 +44,12 @@ class KnownSenderTests(unittest.TestCase):
         self.assertEqual((history["ham"], history["spam"], history["transactions"]), (1, 1, 1))
         self.assertEqual(
             k.history_line(history),
-            "Sender history for example.com: the recipient kept 1 earlier email (including "
-            "1 order or receipt email), 2020-01 to 2020-01 and marked 1 earlier email as spam.")
+            "Sender history for example.com: the recipient kept 1 earlier email (in 2020-01), "
+            "including 1 order or receipt email; marked 1 earlier email as spam.")
+        history.update(ham=2, transactions=0, last="2021-06-01")
+        self.assertEqual(k.history_line(history), "Sender history for example.com: the "
+                         "recipient kept 2 earlier emails (2020-01 to 2021-06); marked 1 "
+                         "earlier email as spam.")
         none = {"key": "new.example", "ham": 0, "spam": 0, "transactions": 0,
                 "first": None, "last": None}
         self.assertEqual(k.history_line(none), "Sender history: none for new.example.")

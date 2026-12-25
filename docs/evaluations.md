@@ -1,11 +1,14 @@
 # Evaluation results
 
-## Current status - 2026-12-13
+## Current status - 2026-12-25
 
 - **Sol beats SpamAssassin on development mail**, and a cascade behind
   SpamAssassin keeps that while cutting model calls. Development ham is almost
   all pre-2025, so ham error rates on recent mail are still unmeasured.
 - **Keep the 4,000-character input cap:** 16k and 32k showed no benefit.
+- **spam-v2.2 (known-sender history) cuts ham errors with no spam loss** in a
+  same-run pairing with v2.1: Sol 4 vs 14, Terra 6 vs 8. Sol's v2.1 count drifted
+  from 6 to 14 between runs, so compare only within a run.
 - **spam-v2.1 fixes most of v2's ham errors but not all.** Sol: 6 ham errors
   vs v1's 3, 1,001 spam vs 998. Terra: 8 vs 2, 998 spam vs 983. v1 still has
   the fewest ham errors; v2.1 adds a usable score. spam-v2 is rejected.
@@ -27,6 +30,53 @@ These are development findings, not population performance estimates or release
 evidence. The [acceptance protocol](acceptance-protocol.md) remains an unlocked,
 unauthorized draft; its sampling design, candidate and operational limits still
 need decisions. No reserved acceptance mail has been selected or opened.
+
+## Prompt v2.2 (sender history) vs v2.1 - 2026-12-25
+
+`spam-v2.2` is v2.1 plus one trusted known-sender line before the email JSON
+(#15, [design](known-senders.md)): earlier kept and spam-marked mail from the
+sender, counted only before the email's delivery, from development mail only.
+Same 2,125 emails and inputs; both arms scored. No invalid replies or retries.
+Cost $15.51 (Sol $10.34, Terra $5.17).
+
+| Model | Prompt | Ham errors | 95% upper | Spam caught | Recall |
+|---|---|---:|---:|---:|---:|
+| Sol | v2.1 | 14 | 1.96% | 1,001 | 98.9% |
+| Sol | v2.2 | 4 | 0.82% | 1,001 | 98.9% |
+| Terra | v2.1 | 8 | 1.29% | 997 | 98.5% |
+| Terra | v2.2 | 6 | 1.06% | 998 | 98.6% |
+
+- **Changes vs v2.1:** Sol 11 ham fixed, 1 broken; spam 2 fixed, 2 lost.
+  Terra 3 ham fixed, 1 broken; spam 2 fixed, 1 lost.
+- **Remaining v2.2 ham errors score 65-99.** Shared by both models: a survey
+  sender with 1 kept and 3 spam-marked emails, a list address with only spam
+  history, a university with kept history that ended in 2008, and a hosting
+  provider with no history. The history line can't fix the last kind.
+- **Spam lost to history:** 4 per model come from senders with kept history
+  (government, insurer, a recruiter), where the recipient marked this one email
+  spam.
+- **Model drift:** Sol v2.1 on identical requests had 14 ham errors here vs 6 on
+  2026-12-14; 8 ham emails moved from scores 19-39 to 53-72, and Sol got faster
+  (p50 0.88s vs 1.04s). Same model name, so likely a provider-side change. Terra
+  moved by 5 emails in both directions. Only same-run paired comparisons are
+  reliable; single-run error counts drift.
+
+| Threshold | Sol v2.1 | Sol v2.2 | Terra v2.1 | Terra v2.2 |
+|---:|---:|---:|---:|---:|
+| 30 | 14 / 1,002 | 4 / 1,003 | 8 / 998 | 6 / 999 |
+| 50 | 14 / 1,001 | 4 / 1,001 | 8 / 997 | 6 / 998 |
+| 70 | 7 / 998 | 3 / 1,000 | 7 / 995 | 6 / 998 |
+| 80 | 1 / 993 | 3 / 996 | 4 / 991 | 4 / 992 |
+| 90 | 1 / 985 | 2 / 988 | 2 / 979 | 2 / 981 |
+
+  Cells are ham errors / spam caught. v2.2 is flat from 30 to 60; its errors
+  score high, so raising the threshold buys little.
+- **Latency** (seconds, p50/p95/p99): Sol v2.1 0.88/1.13/1.56, v2.2
+  0.88/1.14/1.58; Terra v2.1 1.12/1.44/2.22, v2.2 1.12/1.42/2.31. The line adds
+  no measurable latency.
+- **Limits:** no DMARC gate (forged senders get history; 9 forged own-address
+  spam saw kept history and were still caught); history ends where development
+  mail ends (2024 for ham).
 
 ## Prompt v2.1 vs v1 - 2026-12-14
 

@@ -532,6 +532,10 @@ with labels from the latest human reviews:
 
 Without `--execute`, `run` prints an estimate. The report gives per-prompt
 results, paired changes, and ham errors and spam caught at score thresholds.
+`--base spam-v2.1` compares two v2 prompts instead of v1. For `spam-v2.2`,
+`prepare` freezes each email's known-sender line from
+`known-senders.sqlite` (rebuild it first with
+`python -m hamlet.known_senders build --own-domain DOMAIN`).
 
 ## Opt-in classifier HTML/link experiment
 

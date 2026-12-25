@@ -40,6 +40,19 @@ SHARED_DOMAINS = {
     "substack.com", "googlegroups.com", "groups.io", "mailchimpapp.com",
     "mailchimp.com", "sendgrid.net", "amazonses.com", "constantcontact.com",
     "surveymonkeyuser.com", "medium.com", "facebookmail.com", "linkedin.com",
+    # Internet-provider and regional mailboxes: individuals, not one organization.
+    "cox.net", "charter.net", "rr.com", "frontier.com", "frontiernet.net",
+    "optonline.net", "optimum.net", "centurylink.net", "q.com", "windstream.net",
+    "bellsouth.net", "pacbell.net", "prodigy.net", "embarqmail.com", "mindspring.com",
+    "netzero.net", "netzero.com", "juno.com", "netscape.net", "aim.com", "cs.com",
+    "wowway.com", "rcn.com", "suddenlink.net", "mediacombb.net", "cableone.net",
+    "xfinity.com", "aol.co.uk", "yahoo.co.uk", "yahoo.ca", "yahoo.com.au", "yahoo.fr",
+    "yahoo.de", "yahoo.co.jp", "yahoo.co.in", "hotmail.co.uk", "hotmail.fr", "live.co.uk",
+    "outlook.co.uk", "btinternet.com", "sky.com", "virginmedia.com", "ntlworld.com",
+    "shaw.ca", "rogers.com", "sympatico.ca", "telus.net", "bigpond.com", "optusnet.com.au",
+    "web.de", "t-online.de", "orange.fr", "free.fr", "wanadoo.fr", "laposte.net",
+    "libero.it", "mail.ru", "rediffmail.com", "tutanota.com", "pm.me", "hey.com",
+    "duck.com", "hushmail.com", "inbox.com", "usa.net", "excite.com", "lycos.com",
 }
 TRANSACTION = re.compile(
     r"\b(?:order (?:confirmation|confirmed|#|number|received|has shipped)|your order|"
@@ -203,13 +216,15 @@ def history_line(history):
         return f"Sender history: none for {history['key']}."
     parts = []
     if history["ham"]:
-        kept = "kept " + _plural(history["ham"], "earlier email")
+        first, last = history["first"][:7], history["last"][:7]
+        span = f"in {first}" if first == last else f"{first} to {last}"
+        kept = f"kept {_plural(history['ham'], 'earlier email')} ({span})"
         if history["transactions"]:
-            kept += f" (including {_plural(history['transactions'], 'order or receipt email')})"
-        parts.append(kept + f", {history['first'][:7]} to {history['last'][:7]}")
+            kept += f", including {_plural(history['transactions'], 'order or receipt email')}"
+        parts.append(kept)
     if history["spam"]:
         parts.append("marked " + _plural(history["spam"], "earlier email") + " as spam")
-    return f"Sender history for {history['key']}: the recipient " + " and ".join(parts) + "."
+    return f"Sender history for {history['key']}: the recipient " + "; ".join(parts) + "."
 
 
 UNVERIFIED_LINE = "Sender history: not shown; the sender could not be verified."
